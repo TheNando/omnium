@@ -1,0 +1,425 @@
+import {
+  AppwriteException,
+  Channel,
+  ExecutionMethod,
+  ID,
+  ImageFormat,
+  OAuthProvider,
+  Permission,
+  Query,
+  Role,
+} from "appwrite";
+import {
+  FILTER_OPTIONS_ROW_ID,
+  GAME_SEARCH_DEFAULT_LIMIT,
+  GTC_ADMIN_TEAM_ID,
+  GTC_BUCKETS,
+  GTC_DATABASE_ID,
+  GTC_FUNCTION_ID,
+  GTC_TABLES,
+  conversationPairKey,
+  conversationSchema,
+  filterOptionsSchema,
+  gameSchema,
+  gtcActionResultSchema,
+  listingImageSchema,
+  listingSchema,
+  messageSchema,
+  metaSchema,
+  profileSchema,
+  rankGameSearch,
+  shopSchema,
+  type Conversation,
+  type FilterOptions,
+  type GameSearchResult,
+  type GtcAction,
+  type GtcActionResult,
+  type Listing,
+  type ListingFilters,
+  type ListingImage,
+  type Message,
+  type Profile,
+  type Shop,
+  type ShopInput,
+} from "@omnium/schemas";
+import { appwrite } from "./client.ts";
+
+const databaseId = GTC_DATABASE_ID;
+type Parser<T> = { parse: (value: unknown) => T };
+const PAGE = 100;
+
+// ---------------------------------------------------------------- auth
+
+export type GtcUser = {
+  id: string;
+  email: string;
+  name: string | null;
+  avatarUrl: string | null;
+  isAdmin: boolean;
+};
+
+/** Redirects to Google. Appwrite brings the browser back to `returnTo` with a session. */
+export function signInWithGoogle(returnTo: string = window.location.href): void {
+  appwrite().account.createOAuth2Session({
+    provider: OAuthProvider.Google,
+    success: returnTo,
+    failure: returnTo,
+  });
+}
+
+export async function signOut(): Promise<void> {
+  await appwrite().account.deleteSession({ sessionId: "current" });
+}
+
+export async function isAdmin(): Promise<boolean> {
+  const { teams } = await appwrite().teams.list({
+    queries: [Query.equal("$id", [GTC_ADMIN_TEAM_ID])],
+  });
+  return teams.some((team) => team.$id === GTC_ADMIN_TEAM_ID);
+}
+
+let profileEnsured: Promise<unknown> | undefined;
+
+/** The signed-in user, or null for visitors. Creates their public profile on first sight. */
+export async function getCurrentUser(): Promise<GtcUser | null> {
+  let user;
+  try {
+    user = await appwrite().account.get();
+  } catch (error) {
+    if (error instanceof AppwriteException && error.code === 401) return null;
+    throw error;
+  }
+  profileEnsured ??= runGtcAction({ action: "ensureProfile" });
+  await profileEnsured;
+  const [profile, admin] = await Promise.all([getProfile(user.$id), isAdmin().catch(() => false)]);
+  return {
+    id: user.$id,
+    email: user.email,
+    name: profile?.name ?? (user.name || null),
+    avatarUrl: profile?.avatarUrl ?? null,
+    isAdmin: admin,
+  };
+}
+
+// ---------------------------------------------------------------- function calls
+
+/** Sends one action to the `gtc` Function, which owns every listing, image and message write. */
+export async function runGtcAction(action: GtcAction): Promise<GtcActionResult> {
+  const execution = await appwrite().functions.createExecution({
+    functionId: GTC_FUNCTION_ID,
+    body: JSON.stringify(action),
+    async: false,
+    method: ExecutionMethod.POST,
+  });
+  const parsed = gtcActionResultSchema.safeParse(safeJson(execution.responseBody));
+  return parsed.success
+    ? parsed.data
+    : { ok: false, error: "internal", message: "The server did not answer. Try again." };
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Uploads one image file. The caller then attaches it with `addListingImage`. */
+export async function uploadListingImage(file: File, userId: string): Promise<string> {
+  const created = await appwrite().storage.createFile({
+    bucketId: GTC_BUCKETS.listingImages,
+    fileId: ID.unique(),
+    file,
+    permissions: [Permission.read(Role.user(userId)), Permission.delete(Role.user(userId))],
+  });
+  return created.$id;
+}
+
+// ---------------------------------------------------------------- reads
+
+async function getRow<T>(tableId: string, rowId: string, schema: Parser<T>): Promise<T | null> {
+  try {
+    return schema.parse(await appwrite().tables.getRow({ databaseId, tableId, rowId }));
+  } catch (error) {
+    if (error instanceof AppwriteException && error.code === 404) return null;
+    throw error;
+  }
+}
+
+async function listRows<T>(tableId: string, queries: string[], schema: Parser<T>): Promise<T[]> {
+  const { rows } = await appwrite().tables.listRows({ databaseId, tableId, queries });
+  return rows.map((row) => schema.parse(row));
+}
+
+async function listAllRows<T>(tableId: string, queries: string[], schema: Parser<T>): Promise<T[]> {
+  const result: T[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = [...queries, Query.limit(PAGE), ...(cursor ? [Query.cursorAfter(cursor)] : [])];
+    const { rows } = await appwrite().tables.listRows({ databaseId, tableId, queries: page });
+    result.push(...rows.map((row) => schema.parse(row)));
+    if (rows.length < PAGE) return result;
+    cursor = rows[rows.length - 1]!.$id;
+  }
+}
+
+export const getProfile = (userId: string): Promise<Profile | null> =>
+  getRow(GTC_TABLES.profiles, userId, profileSchema);
+
+export async function getProfiles(userIds: string[]): Promise<Map<string, Profile>> {
+  const unique = [...new Set(userIds)];
+  if (unique.length === 0) return new Map();
+  const rows = await listRows(
+    GTC_TABLES.profiles,
+    [Query.equal("$id", unique), Query.limit(unique.length)],
+    profileSchema,
+  );
+  return new Map(rows.map((row) => [row.$id, row]));
+}
+
+/** Game search: substring match ranked like the legacy SQL (exact, prefix, then by name). */
+export async function searchGames(
+  query: string,
+  limit = GAME_SEARCH_DEFAULT_LIMIT,
+): Promise<GameSearchResult[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const select = Query.select(["$id", "name", "year"]);
+  const loose = gameSchema.pick({ $id: true, name: true, year: true });
+  // The prefix query is indexed and guarantees exact/prefix hits survive the limit.
+  const [prefix, anywhere] = await Promise.all([
+    listRows(GTC_TABLES.games, [select, Query.startsWith("name", q), Query.limit(100)], loose),
+    listRows(GTC_TABLES.games, [select, Query.contains("name", q), Query.limit(100)], loose),
+  ]);
+  const byId = new Map([...prefix, ...anywhere].map((game) => [game.$id, game]));
+  return rankGameSearch([...byId.values()], q, limit);
+}
+
+/** Catalog query. Filters run against the game fields copied onto each listing. */
+export function listingQueries(filters: ListingFilters): string[] {
+  const queries = [Query.orderDesc("$createdAt")];
+  if (filters.userId) queries.push(Query.equal("userId", [filters.userId]));
+  if (filters.status) queries.push(Query.equal("status", [filters.status]));
+  if (filters.q) {
+    queries.push(
+      Query.or([Query.contains("gameName", filters.q), Query.contains("description", filters.q)]),
+    );
+  }
+  if (filters.conditions?.length) queries.push(Query.equal("condition", filters.conditions));
+  if (filters.priceMin !== undefined)
+    queries.push(Query.greaterThanEqual("price", filters.priceMin));
+  if (filters.priceMax !== undefined) queries.push(Query.lessThanEqual("price", filters.priceMax));
+  if (filters.yearMin !== undefined)
+    queries.push(Query.greaterThanEqual("gameYear", filters.yearMin));
+  if (filters.yearMax !== undefined) queries.push(Query.lessThanEqual("gameYear", filters.yearMax));
+  if (filters.players !== undefined) {
+    queries.push(Query.lessThanEqual("minPlayers", filters.players));
+    queries.push(Query.greaterThanEqual("maxPlayers", filters.players));
+  }
+  if (filters.playtime !== undefined) {
+    queries.push(Query.lessThanEqual("minPlaytime", filters.playtime));
+    queries.push(Query.greaterThanEqual("maxPlaytime", filters.playtime));
+  }
+  if (filters.categoryIds?.length) queries.push(Query.contains("categoryIds", filters.categoryIds));
+  if (filters.mechanicIds?.length) queries.push(Query.contains("mechanicIds", filters.mechanicIds));
+  if (filters.weightMin !== undefined)
+    queries.push(Query.greaterThanEqual("weight", filters.weightMin));
+  if (filters.weightMax !== undefined)
+    queries.push(Query.lessThanEqual("weight", filters.weightMax));
+  if (filters.minRating !== undefined) {
+    const column = filters.ratingType === "adjusted" ? "adjustedRating" : "rating";
+    queries.push(Query.greaterThanEqual(column, filters.minRating));
+  }
+  return queries;
+}
+
+/** `hasUnread` is only meaningful to the owner, so it is cleared for everyone else. */
+const forViewer = (listing: Listing, viewerId: string | null): Listing =>
+  listing.userId === viewerId ? listing : { ...listing, hasUnread: false };
+
+export async function listListings(
+  filters: ListingFilters,
+  viewerId: string | null = null,
+): Promise<Listing[]> {
+  const rows = await listAllRows(GTC_TABLES.listings, listingQueries(filters), listingSchema);
+  return rows.map((listing) => forViewer(listing, viewerId));
+}
+
+export type ListingDetail = Listing & {
+  images: ListingImage[];
+  seller: Profile | null;
+  preferredShop: Shop | null;
+};
+
+export async function getListingDetail(
+  listingId: string,
+  viewerId: string | null = null,
+): Promise<ListingDetail | null> {
+  const listing = await getRow(GTC_TABLES.listings, listingId, listingSchema);
+  if (!listing) return null;
+  const [images, seller, preferredShop] = await Promise.all([
+    listRows(
+      GTC_TABLES.listingImages,
+      [Query.equal("listingId", [listingId]), Query.orderAsc("$createdAt"), Query.limit(10)],
+      listingImageSchema,
+    ),
+    getProfile(listing.userId),
+    listing.preferredShopId ? getRow(GTC_TABLES.shops, listing.preferredShopId, shopSchema) : null,
+  ]);
+  return { ...forViewer(listing, viewerId), images, seller, preferredShop };
+}
+
+export type UserProfile = { user: Profile; currentListings: Listing[]; pastListings: Listing[] };
+
+/** A public profile with listings split into current (not complete) and past (complete). */
+export async function getUserProfile(
+  userId: string,
+  viewerId: string | null = null,
+): Promise<UserProfile | null> {
+  const user = await getProfile(userId);
+  if (!user) return null;
+  const listings = await listListings({ userId }, viewerId);
+  return {
+    user,
+    currentListings: listings.filter((listing) => listing.status !== "complete"),
+    pastListings: listings.filter((listing) => listing.status === "complete"),
+  };
+}
+
+export async function getFilterOptions(): Promise<FilterOptions> {
+  const row = await getRow(GTC_TABLES.meta, FILTER_OPTIONS_ROW_ID, metaSchema);
+  if (!row) return { categories: [], mechanics: [] };
+  const parsed = filterOptionsSchema.safeParse(safeJson(row.data));
+  return parsed.success ? parsed.data : { categories: [], mechanics: [] };
+}
+
+export async function listShops(): Promise<Shop[]> {
+  const shops = await listAllRows(GTC_TABLES.shops, [], shopSchema);
+  return shops.sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name));
+}
+
+// ---------------------------------------------------------------- shops (admins write directly)
+
+export async function createShop(input: ShopInput): Promise<Shop> {
+  return shopSchema.parse(
+    await appwrite().tables.createRow({
+      databaseId,
+      tableId: GTC_TABLES.shops,
+      rowId: ID.unique(),
+      data: input,
+    }),
+  );
+}
+
+/** Replaces every field, like the legacy PATCH. */
+export async function updateShop(shopId: string, input: ShopInput): Promise<Shop> {
+  return shopSchema.parse(
+    await appwrite().tables.updateRow({
+      databaseId,
+      tableId: GTC_TABLES.shops,
+      rowId: shopId,
+      data: input,
+    }),
+  );
+}
+
+// ---------------------------------------------------------------- conversations
+
+export type ConversationItem = Conversation & { otherUserId: string; otherUser: Profile | null };
+
+const otherUserId = (conversation: Conversation, userId: string) =>
+  conversation.senderId === userId ? conversation.recipientId : conversation.senderId;
+
+/** The caller's conversations (row permissions hide everyone else's), newest activity first. */
+export async function listConversations(userId: string): Promise<ConversationItem[]> {
+  const conversations = await listAllRows(
+    GTC_TABLES.conversations,
+    [Query.contains("participantIds", [userId])],
+    conversationSchema,
+  );
+  const profiles = await getProfiles(conversations.map((c) => otherUserId(c, userId)));
+  return conversations
+    .map((conversation) => {
+      const other = otherUserId(conversation, userId);
+      return { ...conversation, otherUserId: other, otherUser: profiles.get(other) ?? null };
+    })
+    .sort((a, b) =>
+      (b.lastMessageAt ?? b.$createdAt).localeCompare(a.lastMessageAt ?? a.$createdAt),
+    );
+}
+
+export type ThreadMessage = Message & { sender: Profile | null };
+export type ConversationThread = { conversation: ConversationItem; messages: ThreadMessage[] };
+
+export async function getConversationThread(
+  conversationId: string,
+  userId: string,
+): Promise<ConversationThread | null> {
+  const conversation = await getRow(GTC_TABLES.conversations, conversationId, conversationSchema);
+  if (!conversation) return null;
+  const messages = await listAllRows(
+    GTC_TABLES.messages,
+    [Query.equal("conversationId", [conversationId]), Query.orderAsc("$createdAt")],
+    messageSchema,
+  );
+  const other = otherUserId(conversation, userId);
+  const profiles = await getProfiles([conversation.senderId, conversation.recipientId]);
+  return {
+    conversation: { ...conversation, otherUserId: other, otherUser: profiles.get(other) ?? null },
+    messages: messages.map((message) => ({
+      ...message,
+      sender: profiles.get(message.senderId) ?? null,
+    })),
+  };
+}
+
+/** The existing conversation between the caller and another user about a listing, if any. */
+export async function findConversation(
+  userId: string,
+  otherId: string,
+  listingId: string | null,
+): Promise<Conversation | null> {
+  const [row] = await listRows(
+    GTC_TABLES.conversations,
+    [Query.equal("pairKey", [conversationPairKey(userId, otherId, listingId)]), Query.limit(1)],
+    conversationSchema,
+  );
+  return row ?? null;
+}
+
+/** Calls `onChange` whenever one of the caller's conversations or messages changes. */
+export function subscribeToConversations(onChange: () => void): () => void {
+  const tables = Channel.tablesdb(GTC_DATABASE_ID);
+  return appwrite().client.subscribe(
+    [tables.table(GTC_TABLES.conversations).row(), tables.table(GTC_TABLES.messages).row()],
+    () => onChange(),
+  );
+}
+
+// ---------------------------------------------------------------- storage URLs
+
+/** A 200px webp thumbnail, generated by Appwrite (replaces stored thumbnail files). */
+export const listingThumbUrl = (fileId: string): string =>
+  appwrite().storage.getFilePreview({
+    bucketId: GTC_BUCKETS.listingImages,
+    fileId,
+    width: 200,
+    quality: 78,
+    output: ImageFormat.Webp,
+  });
+
+export const listingImageUrl = (fileId: string): string =>
+  appwrite().storage.getFileView({ bucketId: GTC_BUCKETS.listingImages, fileId });
+
+export const gameThumbUrl = (fileId: string): string =>
+  appwrite().storage.getFilePreview({
+    bucketId: GTC_BUCKETS.gameImages,
+    fileId,
+    width: 200,
+    quality: 78,
+    output: ImageFormat.Webp,
+  });
+
+export const gameImageUrl = (fileId: string): string =>
+  appwrite().storage.getFileView({ bucketId: GTC_BUCKETS.gameImages, fileId });

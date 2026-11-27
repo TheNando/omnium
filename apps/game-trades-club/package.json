@@ -1,0 +1,31 @@
+{
+  "name": "game-trades-club",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@omnium/appwrite": "workspace:*",
+    "@omnium/query": "workspace:*",
+    "@omnium/schemas": "workspace:*",
+    "@tanstack/preact-query": "catalog:",
+    "leaflet": "catalog:",
+    "preact": "catalog:",
+    "preact-iso": "catalog:"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@testing-library/preact": "catalog:",
+    "@types/leaflet": "catalog:",
+    "daisyui": "catalog:",
+    "happy-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

@@ -1,0 +1,128 @@
+# Game Trades Club
+
+Preact frontend for Game Trades Club, backed by Appwrite (Auth, TablesDB, Storage, Functions, Sites). Run from the repo root with Bun via `vp`.
+
+## Stack
+
+- Preact with `preact-iso` routing, TanStack Query for data fetching.
+- Tailwind CSS 4 and daisyUI for styling, Leaflet for the shop map.
+- Vitest with happy-dom and Testing Library for tests.
+- Appwrite 2.0 for everything server-side; there is no custom backend beyond the two Functions below.
+
+### Shared packages
+
+The app does not call the Appwrite SDK directly. Data access goes through workspace packages:
+
+| Package            | Role                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@omnium/schemas`  | Zod schemas for every `gtc` table and the `gtc` function's action/result types (`packages/schemas/src/gtc.ts`). Source of truth for data shapes. |
+| `@omnium/appwrite` | Client setup and typed wrappers, exposed as the `gtc` namespace (`packages/appwrite/src/gtc.ts`). Responses are parsed with the schemas.         |
+| `@omnium/query`    | TanStack Query client, query-key factories and hooks (`packages/query/src/gtc.ts`).                                                              |
+
+## Routes
+
+| Path                   | Page                       | Notes                                         |
+| ---------------------- | -------------------------- | --------------------------------------------- |
+| `/`                    | Home                       |                                               |
+| `/browse`              | Browse and filter listings |                                               |
+| `/listings/:id`        | Listing detail             |                                               |
+| `/add-listing`         | Create a listing           |                                               |
+| `/inbox`, `/inbox/:id` | Conversations              |                                               |
+| `/users/:id`           | User profile               |                                               |
+| `/shops`               | Pickup shops map and list  |                                               |
+| `/admin/shops`         | Manage shops               | Admins only; everyone else sees the 404 page. |
+
+## Environment variables
+
+### Frontend (`apps/game-trades-club/.env`)
+
+Read by Vite at build time through `import.meta.env` (`src/index.tsx`). Only variables prefixed `VITE_` are exposed to the browser.
+
+| Variable                   | Required | Example                    | Purpose                                                          |
+| -------------------------- | -------- | -------------------------- | ---------------------------------------------------------------- |
+| `VITE_APPWRITE_ENDPOINT`   | yes      | `http://localhost:3000/v1` | Appwrite API endpoint reachable from the browser.                |
+| `VITE_APPWRITE_PROJECT_ID` | yes      | `<project id>`             | Appwrite project ID (from `appwrite.config.json` → `projectId`). |
+
+Copy `.env.example` to `.env` and fill in the values. `.env` is gitignored.
+
+### Function runtime (set in Appwrite, not in a local file)
+
+Set these on the deployed functions (Console, or `appwrite functions create-variable` / `update-variable`). They are not read from any local file.
+
+| Function         | Variable                   | Required          | Purpose                                                                                                                                                                                                                                                             |
+| ---------------- | -------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gtc`            | `GTC_API_ENDPOINT`         | yes (self-hosted) | API address as seen from inside the function container, e.g. `http://192.168.1.200:3000/v1`. The endpoint Appwrite injects (`APPWRITE_FUNCTION_API_ENDPOINT`) was unreachable on the dev setup, so this override is needed there. Falls back to the injected value. |
+| `gtc`            | `BGG_API_TOKEN`            | optional          | BoardGameGeek API token, sent as `Authorization: Bearer …` when enriching games. Without it BGG lookups fail, but listing creation still succeeds.                                                                                                                  |
+| `gtc-game-ranks` | `GTC_API_ENDPOINT`         | yes (self-hosted) | Same as above, for the weekly ranks job.                                                                                                                                                                                                                            |
+| `gtc-game-ranks` | `BOARDGAMES_RANKS_CSV_URL` | yes               | URL of the BoardGameGeek ranks CSV the weekly job downloads. The job fails without it.                                                                                                                                                                              |
+
+The functions also read `APPWRITE_FUNCTION_PROJECT_ID` and `APPWRITE_FUNCTION_API_ENDPOINT`; Appwrite injects these automatically.
+
+Function scopes are declared in `appwrite.config.json`:
+
+- `gtc`: `databases.read`, `tables.read`, `rows.read`, `rows.write`, `files.read`, `files.write`, `buckets.read`, `users.read`, `teams.read`
+- `gtc-game-ranks`: `databases.read`, `tables.read`, `rows.read`, `rows.write`
+
+### Local scripts
+
+`functions/gtc-game-ranks/scripts/seed.ts` loads games from a local CSV when `BOARDGAMES_RANKS_CSV_URL` is unavailable. Run it from the repo root and pass credentials through the environment:
+
+| Variable              | Purpose                                                                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `APPWRITE_ENDPOINT`   | Appwrite API endpoint, e.g. `http://192.168.1.200:3000/v1`.                                                                       |
+| `APPWRITE_PROJECT_ID` | Project ID.                                                                                                                       |
+| `APPWRITE_API_KEY`    | API key with `rows.read` and `rows.write`. Never commit it. Use a short-lived key (e.g. `appwrite project create-ephemeral-key`). |
+
+```bash
+APPWRITE_ENDPOINT=… APPWRITE_PROJECT_ID=… APPWRITE_API_KEY=… \
+  vpx functions/gtc-game-ranks/scripts/seed.ts path/to/boardgames_ranks.csv
+```
+
+## Appwrite configuration
+
+All resources are defined in the root `appwrite.config.json` and deployed with `appwrite push`. The file is shared with other apps in the monorepo (for example the `rooms` database and the `rooms` and `rooms-cleanup` functions), so only push the resources named below.
+
+- **Database** `gtc` with tables `profiles`, `games`, `taxonomy`, `shops`, `listings`, `listingImages`, `conversations`, `messages`, `meta`.
+  - `meta` is a key-value table; it currently holds a single row with the cached filter options (categories and mechanics present in listings) as JSON in its `data` column.
+- **Buckets**:
+  - `listing-images`: user-uploaded listing photos (jpg/jpeg/png/webp, 10 MB, file security on).
+  - `game-images`: game cover images mirrored from BoardGameGeek by the `gtc` function (jpg/jpeg/png/webp/gif, 10 MB, file security off).
+- **Team** `admins`: membership grants admin rights (shop management). Manage members in the Console.
+- **Site** `game-trades-club`: static Vite build, SPA fallback to `index.html`, served from `apps/game-trades-club/dist`.
+- **Functions**:
+  - `gtc` (execute: `users`): the single write path for the app. Actions: `ensureProfile`, `createListing`, `updateListing`, `deleteListing`, `addListingImage`, `startConversation`, `sendMessage`, `markRead`, `deleteShop`. Enriches games from BoardGameGeek when listings are created.
+  - `gtc-game-ranks` (cron `0 4 * * 1`, weekly): downloads the BoardGameGeek ranks CSV, upserts every game, then refreshes the game data copied onto listings.
+
+### Manual steps in the Appwrite Console
+
+1. **Google OAuth**: Auth → Settings → Google. Enter the client ID and secret from Google Cloud Console. Sign-in will not work until this is set.
+2. **Platforms**: add a Web platform for every hostname the frontend is served from (e.g. `localhost`, the LAN address, and the production domain). OAuth redirects and the SDK are rejected from unregistered hosts.
+3. **Admins**: add users to the `admins` team.
+4. **Function variables**: set the variables in the table above on `gtc` and `gtc-game-ranks`, then redeploy them so they take effect.
+
+## Development
+
+```bash
+vp install
+cd apps/game-trades-club
+vp dev                             # dev server
+vp test                            # app tests
+vp build                           # produces dist/ for the Site
+```
+
+From the repo root, `vp run -r test` runs every workspace's tests (app, functions, packages). `vp run ready` (`vp check && vp run -r test && vp run -r build`) is the full pre-commit check.
+
+Function tests live in `functions/gtc/tests` and `functions/gtc-game-ranks/tests`; schema tests in `packages/schemas/tests/gtc.test.ts`.
+
+### Deploy
+
+Appwrite deploys the Site and each Function from their gitignored `dist/` directories as-is, so build before pushing. Functions are bundled into a single `main.mjs` with `vp pack`; the Site's `buildCommand` is a no-op (`echo prebuilt by vp build`).
+
+```bash
+# from the repo root
+vp run -r build                    # builds app dist/ and function dist/ bundles
+
+appwrite push site --site-id game-trades-club --activate --force
+appwrite push function --function-id gtc --activate --force
+appwrite push function --function-id gtc-game-ranks --activate --force
+```

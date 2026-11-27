@@ -1,0 +1,330 @@
+import {
+  AppwriteException,
+  Client,
+  ID,
+  Permission,
+  Query,
+  Role,
+  Storage,
+  TablesDB,
+  Teams,
+  Users,
+} from "node-appwrite";
+import { InputFile } from "node-appwrite/file";
+import {
+  FILTER_OPTIONS_ROW_ID,
+  GTC_ADMIN_TEAM_ID,
+  GTC_BUCKETS,
+  GTC_DATABASE_ID,
+  GTC_TABLES,
+  conversationSchema,
+  gameSchema,
+  listingImageSchema,
+  listingSchema,
+  profileSchema,
+  shopSchema,
+  taxonomySchema,
+  type FilterOptions,
+} from "@omnium/schemas";
+import type { z } from "zod";
+import { ConflictError, type Store } from "./store.ts";
+
+/**
+ * The API address as seen from inside the Function's container. Set the Function
+ * variable GTC_API_ENDPOINT (for example http://appwrite/v1) to override it.
+ */
+export const apiEndpoint = (): string | undefined =>
+  process.env["GTC_API_ENDPOINT"] ?? process.env["APPWRITE_FUNCTION_API_ENDPOINT"];
+
+export const hasStatus = (error: unknown, status: number): boolean =>
+  error instanceof AppwriteException && error.code === status;
+
+export function createClient(endpoint: string, projectId: string, apiKey: string): Client {
+  return new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
+}
+
+const PAGE = 100;
+const databaseId = GTC_DATABASE_ID;
+
+async function orNull<T>(promise: Promise<T>): Promise<T | null> {
+  try {
+    return await promise;
+  } catch (error) {
+    if (hasStatus(error, 404)) return null;
+    throw error;
+  }
+}
+
+/** Reads every row matching `queries`, one page at a time. */
+export async function listAll<S extends z.ZodType>(
+  db: TablesDB,
+  tableId: string,
+  queries: string[],
+  schema: S,
+): Promise<z.infer<S>[]> {
+  const result: z.infer<S>[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = [...queries, Query.limit(PAGE), ...(cursor ? [Query.cursorAfter(cursor)] : [])];
+    const { rows } = await db.listRows({ databaseId, tableId, queries: page });
+    result.push(...rows.map((row) => schema.parse(row)));
+    if (rows.length < PAGE) return result;
+    cursor = rows[rows.length - 1]!.$id;
+  }
+}
+
+/** Real `Store` backed by the Function's dynamic API key. */
+export function createStore(client: Client): Store {
+  const db = new TablesDB(client);
+  const storage = new Storage(client);
+  const users = new Users(client);
+  const teams = new Teams(client);
+
+  const get = <S extends z.ZodType>(tableId: string, rowId: string, schema: S) =>
+    orNull(db.getRow({ databaseId, tableId, rowId })).then((row) =>
+      row ? schema.parse(row) : null,
+    );
+  const update = (tableId: string, rowId: string, data: object) =>
+    db.updateRow({ databaseId, tableId, rowId, data }).then(() => {});
+  const participantPermissions = (ids: string[]) => ids.map((id) => Permission.read(Role.user(id)));
+
+  return {
+    getUser: async (userId) => {
+      const user = await orNull(users.get({ userId }));
+      return user ? { name: user.name } : null;
+    },
+    getGoogleAvatar: async (userId) => {
+      try {
+        const { identities } = await users.listIdentities({
+          queries: [Query.equal("userId", [userId]), Query.equal("provider", ["google"])],
+        });
+        const token = identities[0]?.providerAccessToken;
+        if (!token) return null;
+        const response = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return null;
+        const body = (await response.json()) as { picture?: unknown };
+        return typeof body.picture === "string" ? body.picture : null;
+      } catch {
+        return null;
+      }
+    },
+    isAdmin: async (userId) => {
+      const { memberships } = await teams.listMemberships({
+        teamId: GTC_ADMIN_TEAM_ID,
+        queries: [Query.equal("userId", [userId])],
+      });
+      return memberships.some((membership) => membership.confirm);
+    },
+
+    getProfile: (userId) => get(GTC_TABLES.profiles, userId, profileSchema),
+    upsertProfile: (userId, data) =>
+      db
+        .upsertRow({ databaseId, tableId: GTC_TABLES.profiles, rowId: userId, data })
+        .then(() => {}),
+
+    getGame: (gameId) => get(GTC_TABLES.games, gameId, gameSchema),
+    updateGame: (gameId, data) => update(GTC_TABLES.games, gameId, data),
+    upsertTaxonomy: async (records) => {
+      for (let start = 0; start < records.length; start += PAGE) {
+        const rows = records.slice(start, start + PAGE).map((record) => ({
+          // A stable id keeps the upsert idempotent; the unique (type, bggId) index backs it.
+          $id: `${record.type}-${record.bggId}`,
+          ...record,
+        }));
+        await db.upsertRows({ databaseId, tableId: GTC_TABLES.taxonomy, rows });
+      }
+    },
+    storeGameImage: async (gameId, url) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Image download failed: ${response.status}`);
+      const extension = new URL(url).pathname.split(".").pop()?.toLowerCase() || "jpg";
+      const fileId = `game-${gameId}`;
+      await orNull(storage.deleteFile({ bucketId: GTC_BUCKETS.gameImages, fileId }));
+      const file = InputFile.fromBuffer(await response.arrayBuffer(), `${fileId}.${extension}`);
+      await storage.createFile({ bucketId: GTC_BUCKETS.gameImages, fileId, file });
+      return fileId;
+    },
+
+    getShop: (shopId) => get(GTC_TABLES.shops, shopId, shopSchema),
+    deleteShop: (shopId) =>
+      db.deleteRow({ databaseId, tableId: GTC_TABLES.shops, rowId: shopId }).then(() => {}),
+    clearPreferredShop: (shopId) =>
+      db
+        .updateRows({
+          databaseId,
+          tableId: GTC_TABLES.listings,
+          data: { preferredShopId: null },
+          queries: [Query.equal("preferredShopId", [shopId])],
+        })
+        .then(() => {}),
+
+    getListing: (listingId) => get(GTC_TABLES.listings, listingId, listingSchema),
+    createListing: (listingId, data) =>
+      db
+        .createRow({
+          databaseId,
+          tableId: GTC_TABLES.listings,
+          rowId: listingId,
+          data,
+          // Table-level read("any") covers reads; every write goes through this Function.
+          permissions: [],
+        })
+        .then(() => {}),
+    updateListing: (listingId, data) => update(GTC_TABLES.listings, listingId, data),
+    deleteListing: (listingId) =>
+      db.deleteRow({ databaseId, tableId: GTC_TABLES.listings, rowId: listingId }).then(() => {}),
+    reserveImageSlot: async (listingId, max) => {
+      try {
+        await db.incrementRowColumn({
+          databaseId,
+          tableId: GTC_TABLES.listings,
+          rowId: listingId,
+          column: "imageCount",
+          value: 1,
+          max,
+        });
+        return true;
+      } catch (error) {
+        if (error instanceof AppwriteException && (error.code === 400 || error.code === 409))
+          return false;
+        throw error;
+      }
+    },
+    releaseImageSlot: (listingId) =>
+      db
+        .decrementRowColumn({
+          databaseId,
+          tableId: GTC_TABLES.listings,
+          rowId: listingId,
+          column: "imageCount",
+          value: 1,
+          min: 0,
+        })
+        .then(() => {}),
+    refreshFilterOptions: async () => {
+      const listings = await listAll(
+        db,
+        GTC_TABLES.listings,
+        [Query.select(["$id", "categoryIds", "mechanicIds"])],
+        listingSchema.pick({ $id: true, categoryIds: true, mechanicIds: true }),
+      );
+      const options = async (type: "category" | "mechanic", ids: Set<number>) => {
+        if (ids.size === 0) return [];
+        const rows: { id: number; name: string }[] = [];
+        const all = [...ids];
+        for (let start = 0; start < all.length; start += PAGE) {
+          const taxonomy = await listAll(
+            db,
+            GTC_TABLES.taxonomy,
+            [Query.equal("type", [type]), Query.equal("bggId", all.slice(start, start + PAGE))],
+            taxonomySchema,
+          );
+          rows.push(...taxonomy.map((row) => ({ id: row.bggId, name: row.name })));
+        }
+        return rows.sort((a, b) => a.name.localeCompare(b.name));
+      };
+      const filterOptions: FilterOptions = {
+        categories: await options("category", new Set(listings.flatMap((row) => row.categoryIds))),
+        mechanics: await options("mechanic", new Set(listings.flatMap((row) => row.mechanicIds))),
+      };
+      await db.upsertRow({
+        databaseId,
+        tableId: GTC_TABLES.meta,
+        rowId: FILTER_OPTIONS_ROW_ID,
+        data: { data: JSON.stringify(filterOptions) },
+      });
+    },
+
+    listListingImages: (listingId) =>
+      listAll(
+        db,
+        GTC_TABLES.listingImages,
+        [
+          Query.equal("listingId", [listingId]),
+          Query.orderAsc("$createdAt"),
+          Query.orderAsc("$id"),
+        ],
+        listingImageSchema,
+      ),
+    createListingImage: async (data) =>
+      listingImageSchema.parse(
+        await db.createRow({
+          databaseId,
+          tableId: GTC_TABLES.listingImages,
+          rowId: ID.unique(),
+          data,
+        }),
+      ),
+    deleteListingImages: async (listingId) => {
+      for (let batch = 0; batch < 20; batch++) {
+        const { rows } = await db.deleteRows({
+          databaseId,
+          tableId: GTC_TABLES.listingImages,
+          queries: [Query.equal("listingId", [listingId])],
+        });
+        if (rows.length === 0) break;
+      }
+    },
+
+    getFile: async (fileId) => {
+      const file = await orNull(storage.getFile({ bucketId: GTC_BUCKETS.listingImages, fileId }));
+      return file
+        ? { $id: file.$id, $permissions: file.$permissions, mimeType: file.mimeType }
+        : null;
+    },
+    lockFile: (fileId) =>
+      storage
+        .updateFile({ bucketId: GTC_BUCKETS.listingImages, fileId, permissions: [] })
+        .then(() => {}),
+    deleteFile: async (fileId) => {
+      await orNull(storage.deleteFile({ bucketId: GTC_BUCKETS.listingImages, fileId }));
+    },
+
+    getConversation: (conversationId) =>
+      get(GTC_TABLES.conversations, conversationId, conversationSchema),
+    findConversationByPairKey: async (pairKey) => {
+      const { rows } = await db.listRows({
+        databaseId,
+        tableId: GTC_TABLES.conversations,
+        queries: [Query.equal("pairKey", [pairKey]), Query.limit(1)],
+      });
+      return rows[0] ? conversationSchema.parse(rows[0]) : null;
+    },
+    createConversation: async (data) => {
+      try {
+        const row = await db.createRow({
+          databaseId,
+          tableId: GTC_TABLES.conversations,
+          rowId: ID.unique(),
+          data,
+          permissions: participantPermissions(data.participantIds),
+        });
+        return conversationSchema.parse(row);
+      } catch (error) {
+        if (hasStatus(error, 409)) throw new ConflictError("Conversation already exists");
+        throw error;
+      }
+    },
+    updateConversation: (conversationId, data) =>
+      update(GTC_TABLES.conversations, conversationId, data),
+    listListingConversations: (listingId) =>
+      listAll(
+        db,
+        GTC_TABLES.conversations,
+        [Query.equal("listingId", [listingId])],
+        conversationSchema,
+      ),
+    createMessage: ({ participantIds, ...data }) =>
+      db
+        .createRow({
+          databaseId,
+          tableId: GTC_TABLES.messages,
+          rowId: ID.unique(),
+          data,
+          permissions: participantPermissions(participantIds),
+        })
+        .then(() => {}),
+  };
+}

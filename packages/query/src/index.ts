@@ -68,3 +68,4 @@ export function useRoomAction() {
     },
   });
 }
+export * from "./gtc.ts";

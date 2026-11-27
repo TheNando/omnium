@@ -1,0 +1,196 @@
+import { useEffect } from "preact/hooks";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/preact-query";
+import { gtc } from "@omnium/appwrite";
+import {
+  isConversationUnread,
+  type GtcAction,
+  type ListingFilters,
+  type ShopInput,
+} from "@omnium/schemas";
+
+/** Query keys for Game Trades Club. Everything lives under `["gtc", ...]`. */
+export const gtcKeys = {
+  all: ["gtc"] as const,
+  me: ["gtc", "me"] as const,
+  listings: (filters: ListingFilters) => ["gtc", "listings", filters] as const,
+  listing: (id: string) => ["gtc", "listing", id] as const,
+  games: (q: string) => ["gtc", "games", q] as const,
+  shops: ["gtc", "shops"] as const,
+  filterOptions: ["gtc", "filterOptions"] as const,
+  profile: (id: string) => ["gtc", "profile", id] as const,
+  conversations: ["gtc", "conversations"] as const,
+  conversation: (id: string) => ["gtc", "conversations", id] as const,
+  existingConversation: (otherId: string, listingId: string | null) =>
+    ["gtc", "conversations", "existing", otherId, listingId] as const,
+};
+
+/** Thrown when the `gtc` Function refuses an action. `kind` is its error code. */
+export class GtcActionError extends Error {
+  kind: string;
+  constructor(message: string, kind: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+/** Returns the current user. */
+export const useMe = () =>
+  useQuery({ queryKey: gtcKeys.me, queryFn: gtc.getCurrentUser, staleTime: 5 * 60_000 });
+
+const useViewerId = () => useMe().data?.id ?? null;
+
+export function useListings(filters: ListingFilters, { enabled = true } = {}) {
+  const viewerId = useViewerId();
+  return useQuery({
+    queryKey: [...gtcKeys.listings(filters), viewerId],
+    queryFn: () => gtc.listListings(filters, viewerId),
+    enabled,
+  });
+}
+
+export function useListing(id: string) {
+  const viewerId = useViewerId();
+  return useQuery({
+    queryKey: [...gtcKeys.listing(id), viewerId],
+    queryFn: () => gtc.getListingDetail(id, viewerId),
+  });
+}
+
+export function useProfile(id: string) {
+  const viewerId = useViewerId();
+  return useQuery({
+    queryKey: [...gtcKeys.profile(id), viewerId],
+    queryFn: () => gtc.getUserProfile(id, viewerId),
+  });
+}
+
+export const useGames = (q: string) =>
+  useQuery({
+    queryKey: gtcKeys.games(q.trim()),
+    queryFn: () => gtc.searchGames(q),
+    enabled: q.trim().length >= 2,
+    staleTime: 60_000,
+  });
+
+export const useShops = () => useQuery({ queryKey: gtcKeys.shops, queryFn: gtc.listShops });
+
+export const useFilterOptions = () =>
+  useQuery({ queryKey: gtcKeys.filterOptions, queryFn: gtc.getFilterOptions });
+
+/** Keeps conversation queries live through Realtime instead of polling. */
+function useConversationSubscription(enabled: boolean) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    return gtc.subscribeToConversations(() => {
+      void queryClient.invalidateQueries({ queryKey: gtcKeys.conversations });
+      void queryClient.invalidateQueries({ queryKey: ["gtc", "listings"] });
+    });
+  }, [enabled, queryClient]);
+}
+
+export function useConversations() {
+  const userId = useViewerId();
+  useConversationSubscription(userId !== null);
+  return useQuery({
+    queryKey: [...gtcKeys.conversations, "list", userId],
+    queryFn: () => gtc.listConversations(userId!),
+    enabled: userId !== null,
+  });
+}
+
+export function useUnreadCount(): number {
+  const userId = useViewerId();
+  const { data } = useConversations();
+  if (!userId || !data) return 0;
+  return data.filter((conversation) => isConversationUnread(conversation, userId)).length;
+}
+
+/** Loads a thread and marks it read, like the legacy GET /conversations/:id. */
+export function useConversation(id: string | undefined) {
+  const userId = useViewerId();
+  const markRead = useGtcAction();
+  const query = useQuery({
+    queryKey: [...gtcKeys.conversation(id ?? ""), userId],
+    queryFn: () => gtc.getConversationThread(id!, userId!),
+    enabled: !!id && userId !== null,
+  });
+  const latest = query.data?.messages.at(-1)?.$id;
+  const { mutate } = markRead;
+  useEffect(() => {
+    if (id && query.data) mutate({ action: "markRead", conversationId: id });
+  }, [id, latest, mutate]);
+  return query;
+}
+
+export function useExistingConversation(otherId: string, listingId: string | null) {
+  const userId = useViewerId();
+  return useQuery({
+    queryKey: [...gtcKeys.existingConversation(otherId, listingId), userId],
+    queryFn: () => gtc.findConversation(userId!, otherId, listingId),
+    enabled: userId !== null && !!listingId,
+  });
+}
+
+/** Runs any `gtc` Function action. Throws a `GtcActionError` if refused; returns the row id. */
+export function useGtcAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (action: GtcAction) => {
+      const result = await gtc.runGtcAction(action);
+      if (!result.ok) throw new GtcActionError(result.message, result.error);
+      return result.id;
+    },
+    onSuccess: (_id, action) => {
+      // markRead only touches conversations; everything else may change listings too.
+      if (action.action === "markRead") {
+        void queryClient.invalidateQueries({ queryKey: gtcKeys.conversations });
+        return;
+      }
+      if (action.action === "ensureProfile") return;
+      void queryClient.invalidateQueries({
+        queryKey: gtcKeys.all,
+        predicate: (q) => q.queryKey[1] !== "me",
+      });
+    },
+  });
+}
+
+/** Uploads an image to Storage, then attaches it through the Function (which enforces the limit). */
+export function useAddListingImage() {
+  const action = useGtcAction();
+  const userId = useViewerId();
+  return useMutation({
+    mutationFn: async ({ listingId, file }: { listingId: string; file: File }) => {
+      if (!userId)
+        throw new GtcActionError("You must sign in before uploading images.", "unauthorized");
+      const fileId = await gtc.uploadListingImage(file, userId);
+      return action.mutateAsync({ action: "addListingImage", listingId, fileId });
+    },
+  });
+}
+
+function useShopMutation<T>(fn: (input: T) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: gtcKeys.shops });
+    },
+  });
+}
+
+export const useCreateShop = () => useShopMutation((input: ShopInput) => gtc.createShop(input));
+export const useUpdateShop = () =>
+  useShopMutation(({ id, input }: { id: string; input: ShopInput }) => gtc.updateShop(id, input));
+
+export function useSignOut() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: gtc.signOut,
+    onSettled: () => {
+      queryClient.removeQueries({ queryKey: gtcKeys.all });
+      void queryClient.invalidateQueries({ queryKey: gtcKeys.me });
+    },
+  });
+}

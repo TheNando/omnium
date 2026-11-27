@@ -1,0 +1,327 @@
+@import "tailwindcss";
+
+@plugin "daisyui" {
+  themes: false;
+}
+
+@plugin "daisyui/theme" {
+  name: "daylight";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: oklch(98% 0.012 80);
+  --color-base-200: oklch(95% 0.02 78);
+  --color-base-300: oklch(90% 0.028 75);
+  --color-base-content: oklch(24% 0.025 60);
+
+  --color-primary: oklch(62% 0.175 30);
+  --color-primary-content: oklch(98% 0.01 80);
+  --color-secondary: oklch(48% 0.1 145);
+  --color-secondary-content: oklch(98% 0.01 80);
+  --color-accent: oklch(78% 0.14 80);
+  --color-accent-content: oklch(22% 0.04 60);
+  --color-neutral: oklch(28% 0.022 60);
+  --color-neutral-content: oklch(96% 0.012 80);
+
+  --color-info: oklch(68% 0.12 220);
+  --color-info-content: oklch(98% 0.01 220);
+  --color-success: oklch(58% 0.13 145);
+  --color-success-content: oklch(98% 0.01 145);
+  --color-warning: oklch(75% 0.15 70);
+  --color-warning-content: oklch(22% 0.04 60);
+  --color-error: oklch(58% 0.18 25);
+  --color-error-content: oklch(98% 0.01 25);
+
+  --radius-selector: 0.75rem;
+  --radius-field: 0.625rem;
+  --radius-box: 1.125rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "tabletop";
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: oklch(20% 0.022 170);
+  --color-base-200: oklch(24% 0.028 170);
+  --color-base-300: oklch(30% 0.032 170);
+  --color-base-content: oklch(94% 0.018 80);
+
+  --color-primary: oklch(72% 0.17 35);
+  --color-primary-content: oklch(18% 0.03 30);
+  --color-secondary: oklch(74% 0.115 150);
+  --color-secondary-content: oklch(18% 0.03 150);
+  --color-accent: oklch(82% 0.14 85);
+  --color-accent-content: oklch(20% 0.04 70);
+  --color-neutral: oklch(16% 0.018 170);
+  --color-neutral-content: oklch(94% 0.018 80);
+
+  --color-info: oklch(78% 0.12 220);
+  --color-info-content: oklch(18% 0.03 220);
+  --color-success: oklch(74% 0.14 150);
+  --color-success-content: oklch(18% 0.03 150);
+  --color-warning: oklch(82% 0.15 75);
+  --color-warning-content: oklch(20% 0.04 70);
+  --color-error: oklch(70% 0.18 25);
+  --color-error-content: oklch(18% 0.03 25);
+
+  --radius-selector: 0.75rem;
+  --radius-field: 0.625rem;
+  --radius-box: 1.125rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Fraunces", ui-serif, Georgia, "Times New Roman", serif;
+  --font-sans: "Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+html {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-variation-settings:
+    "SOFT" 50,
+    "WONK" 0;
+  letter-spacing: -0.015em;
+}
+
+.font-display-wonk {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-variation-settings:
+    "SOFT" 100,
+    "WONK" 1;
+}
+
+/* Atmospheric warm wash for hero sections */
+.bg-paper {
+  background-image:
+    radial-gradient(
+      ellipse 70% 55% at 15% -10%,
+      color-mix(in oklch, var(--color-primary) 22%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 60% 50% at 110% 20%,
+      color-mix(in oklch, var(--color-accent) 20%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 80% 60% at 50% 120%,
+      color-mix(in oklch, var(--color-secondary) 18%, transparent),
+      transparent 60%
+    );
+}
+
+/* Tabletop dot grid */
+.bg-dotgrid {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--color-base-content) 14%, transparent) 1px,
+    transparent 1.4px
+  );
+  background-size: 22px 22px;
+  background-position: 0 0;
+}
+
+/* Hairline ruled-paper lines */
+.bg-ruled {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(2rem - 1px),
+    color-mix(in oklch, var(--color-base-content) 8%, transparent) calc(2rem - 1px),
+    color-mix(in oklch, var(--color-base-content) 8%, transparent) 2rem
+  );
+  background-size: 100% 2rem;
+}
+
+/* Subtle grain overlay (place on a relative parent) */
+.grain {
+  position: relative;
+  isolation: isolate;
+}
+
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.35;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* A friendly underline used for inline emphasis */
+.deco-underline {
+  background-image: linear-gradient(
+    to right,
+    color-mix(in oklch, var(--color-accent) 60%, transparent),
+    color-mix(in oklch, var(--color-primary) 70%, transparent)
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 0.32em;
+  background-position: 0 88%;
+  padding: 0 0.05em;
+}
+
+/* Animated reveal used on hero */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.rise-in {
+  animation: rise-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.float-y {
+  animation: float-y 7s ease-in-out infinite;
+}
+
+/* Dice icon hover animation */
+@keyframes hover-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.hover-float {
+  animation: hover-float 1.5s ease-in-out infinite;
+}
+
+/* Quick spin animation for randomization */
+@keyframes quick-spin {
+  0% {
+    transform: rotate(0deg);
+    box-shadow:
+      0 10px 15px -3px rgb(0 0 0 / 0.1),
+      0 4px 6px -4px rgb(0 0 0 / 0.1);
+  }
+
+  15% {
+    box-shadow:
+      0 0 0 0 rgb(0 0 0 / 0),
+      0 0 0 0 rgb(0 0 0 / 0);
+  }
+
+  85% {
+    box-shadow:
+      0 0 0 0 rgb(0 0 0 / 0),
+      0 0 0 0 rgb(0 0 0 / 0);
+  }
+
+  100% {
+    transform: rotate(360deg);
+    box-shadow:
+      0 10px 15px -3px rgb(0 0 0 / 0.1),
+      0 4px 6px -4px rgb(0 0 0 / 0.1);
+  }
+}
+
+.spin {
+  animation: quick-spin 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Hero card flip: the card turns a full 360deg around its vertical axis.
+   The content swaps while the back face is showing (see HeroStack). */
+.flip-card {
+  transform-style: preserve-3d;
+}
+
+.flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-back {
+  transform: rotateY(180deg);
+}
+
+@keyframes card-flip {
+  from {
+    transform: rotateY(0deg);
+  }
+
+  to {
+    transform: rotateY(360deg);
+  }
+}
+
+.flip {
+  animation: card-flip 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Smooth color transition for card accent colors */
+.card-accent-transition {
+  transition:
+    background-color 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+    color 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-in,
+  .float-y,
+  .hover-float,
+  .spin,
+  .flip,
+  .card-spin-cw,
+  .card-spin-ccw {
+    animation: none !important;
+  }
+
+  .card-accent-transition {
+    transition: none !important;
+  }
+}

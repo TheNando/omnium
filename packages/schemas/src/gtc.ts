@@ -1,0 +1,429 @@
+import { z } from "zod";
+
+/** Appwrite ids shared by the client, the Functions and appwrite.config.json. */
+export const GTC_DATABASE_ID = "gtc";
+export const GTC_FUNCTION_ID = "gtc";
+export const GTC_ADMIN_TEAM_ID = "admins";
+export const GTC_TABLES = {
+  profiles: "profiles",
+  games: "games",
+  taxonomy: "taxonomy",
+  shops: "shops",
+  listings: "listings",
+  listingImages: "listingImages",
+  conversations: "conversations",
+  messages: "messages",
+  meta: "meta",
+} as const;
+export const GTC_BUCKETS = { listingImages: "listing-images", gameImages: "game-images" } as const;
+/** Row id in the `meta` table that caches catalog filter options. */
+export const FILTER_OPTIONS_ROW_ID = "filterOptions";
+/** `pairKey` placeholder for conversations that are not about a listing. */
+export const NO_LISTING_KEY = "none";
+
+export const MAX_LISTING_DESCRIPTION_LENGTH = 5_000;
+export const MAX_LISTING_PRICE_CENTS = 10_000_000;
+export const MAX_MESSAGE_LENGTH = 5_000;
+export const MAX_IDENTIFIER_LENGTH = 500;
+export const MAX_SHOP_TEXT_LENGTH = 500;
+export const MAX_LISTING_IMAGES = 3;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const ALLOWED_IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp"] as const;
+export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const GAME_SEARCH_DEFAULT_LIMIT = 25;
+export const GAME_SEARCH_MAX_LIMIT = 100;
+
+export const CONDITION_VALUES = ["new", "like_new", "good", "fair", "poor"] as const;
+export const conditionSchema = z.enum(CONDITION_VALUES);
+export type ListingCondition = z.infer<typeof conditionSchema>;
+export const CONDITION_LABELS: Record<ListingCondition, string> = {
+  new: "New",
+  like_new: "Like New",
+  good: "Good",
+  fair: "Fair",
+  poor: "Poor",
+};
+export const CONDITION_OPTIONS = CONDITION_VALUES.map((value) => ({
+  value,
+  label: CONDITION_LABELS[value],
+}));
+
+export const LISTING_STATUS_VALUES = ["open", "pending", "complete"] as const;
+export const listingStatusSchema = z.enum(LISTING_STATUS_VALUES);
+export type ListingStatus = z.infer<typeof listingStatusSchema>;
+export const STATUS_LABELS: Record<ListingStatus, string> = {
+  open: "Open",
+  pending: "Pending",
+  complete: "Complete",
+};
+
+export const TAXONOMY_TYPES = ["category", "mechanic", "designer", "publisher", "artist"] as const;
+export const taxonomyTypeSchema = z.enum(TAXONOMY_TYPES);
+export type TaxonomyType = z.infer<typeof taxonomyTypeSchema>;
+
+/** Whether a file looks like a supported image by MIME type or extension (content is not checked). */
+export function isValidImageType(file: { type: string; name: string }): boolean {
+  const name = file.name.toLowerCase();
+  return (
+    (ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.type) ||
+    ALLOWED_IMAGE_EXTENSIONS.some((extension) => name.endsWith(`.${extension}`))
+  );
+}
+
+export function validateListingImages(
+  files: { type: string; name: string }[],
+): { ok: true } | { ok: false; message: string } {
+  if (files.length > MAX_LISTING_IMAGES)
+    return { ok: false, message: `You can upload up to ${MAX_LISTING_IMAGES} images.` };
+  if (files.some((file) => !isValidImageType(file)))
+    return { ok: false, message: "Images must be webp, png, or jpg." };
+  return { ok: true };
+}
+
+/** Sorted participant ids plus the listing id: identical for both directions of a conversation. */
+export function conversationPairKey(a: string, b: string, listingId: string | null): string {
+  return [...[a, b].sort(), listingId ?? NO_LISTING_KEY].join(":");
+}
+
+// ---------------------------------------------------------------- input validation
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((value) => value || null)
+    .nullable()
+    .optional();
+
+const requiredText = (field: string, max: number) =>
+  z
+    .string({ error: `${field} is required` })
+    .trim()
+    .min(1, `${field} is required`)
+    .max(max);
+
+const intIn = (field: string, min: number, max: number) =>
+  z.coerce
+    .number({ error: `${field} is required` })
+    .int(`${field} must be an integer`)
+    .min(min, `${field} must be at least ${min}`)
+    .max(max, `${field} must be at most ${max}`);
+
+const coordinate = (field: string, min: number, max: number) =>
+  z
+    .union([z.number(), z.string()])
+    .transform((value, context) => {
+      const trimmed = typeof value === "string" ? value.trim() : value;
+      if (trimmed === "") return null;
+      const parsed = Number(trimmed);
+      if (!Number.isFinite(parsed)) {
+        context.addIssue({ code: "custom", message: `${field} must be a number` });
+        return z.NEVER;
+      }
+      if (parsed < min || parsed > max) {
+        context.addIssue({ code: "custom", message: `${field} must be between ${min} and ${max}` });
+        return z.NEVER;
+      }
+      return parsed;
+    })
+    .nullable()
+    .optional();
+
+/** BGG game id as stored in row ids (a positive integer string). */
+export const gameIdSchema = z.coerce
+  .string()
+  .trim()
+  .regex(/^[1-9]\d*$/, "gameId must be a positive integer");
+
+export const createListingInputSchema = z.object({
+  description: optionalText(MAX_LISTING_DESCRIPTION_LENGTH).transform((value) => value ?? null),
+  gameId: gameIdSchema,
+  condition: conditionSchema,
+  price: intIn("price", 0, MAX_LISTING_PRICE_CENTS),
+  status: listingStatusSchema,
+  preferredShopId: optionalText(MAX_IDENTIFIER_LENGTH).transform((value) => value ?? null),
+});
+export type CreateListingInput = z.infer<typeof createListingInputSchema>;
+
+export const updateListingInputSchema = z
+  .object({
+    description: optionalText(MAX_LISTING_DESCRIPTION_LENGTH),
+    gameId: gameIdSchema.optional(),
+    condition: conditionSchema.optional(),
+    price: intIn("price", 0, MAX_LISTING_PRICE_CENTS).optional(),
+    status: listingStatusSchema.optional(),
+    preferredShopId: optionalText(MAX_IDENTIFIER_LENGTH),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    message: "At least one listing field is required",
+  });
+export type UpdateListingInput = z.infer<typeof updateListingInputSchema>;
+
+/** Shop create and full-replacement update (PATCH replaces every field). */
+export const shopInputSchema = z
+  .object({
+    name: requiredText("name", MAX_SHOP_TEXT_LENGTH),
+    city: requiredText("city", MAX_SHOP_TEXT_LENGTH),
+    state: optionalText(100).transform((value) => value ?? null),
+    zip: optionalText(20).transform((value) => value ?? null),
+    address: optionalText(MAX_SHOP_TEXT_LENGTH).transform((value) => value ?? null),
+    websiteUrl: optionalText(2_000).transform((value) => value ?? null),
+    latitude: coordinate("latitude", -90, 90),
+    longitude: coordinate("longitude", -180, 180),
+  })
+  .transform((body, context) => {
+    const latitude = body.latitude ?? null;
+    const longitude = body.longitude ?? null;
+    if ((latitude === null) !== (longitude === null)) {
+      context.addIssue({
+        code: "custom",
+        message: "latitude and longitude must be provided together",
+      });
+      return z.NEVER;
+    }
+    return { ...body, latitude, longitude };
+  });
+export type ShopInput = z.infer<typeof shopInputSchema>;
+
+export const messageTextSchema = requiredText("text", MAX_MESSAGE_LENGTH);
+const idSchema = requiredText("id", MAX_IDENTIFIER_LENGTH);
+
+export const gameSearchSchema = z.object({
+  q: z.string().trim().max(200).optional().default(""),
+  limit: intIn("limit", 1, GAME_SEARCH_MAX_LIMIT).optional().default(GAME_SEARCH_DEFAULT_LIMIT),
+});
+
+/** Catalog filters. Numeric BGG taxonomy ids are matched against the listing's copies. */
+export const listingFiltersSchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  userId: z.string().trim().min(1).max(MAX_IDENTIFIER_LENGTH).optional(),
+  status: listingStatusSchema.optional(),
+  conditions: z.array(conditionSchema).optional(),
+  priceMin: intIn("priceMin", 0, MAX_LISTING_PRICE_CENTS).optional(),
+  priceMax: intIn("priceMax", 0, MAX_LISTING_PRICE_CENTS).optional(),
+  yearMin: intIn("yearMin", 0, 10_000).optional(),
+  yearMax: intIn("yearMax", 0, 10_000).optional(),
+  players: intIn("players", 1, 100).optional(),
+  playtime: intIn("playtime", 1, 10_000).optional(),
+  categoryIds: z.array(z.number().int()).optional(),
+  mechanicIds: z.array(z.number().int()).optional(),
+  weightMin: z.number().finite().min(0).max(5).optional(),
+  weightMax: z.number().finite().min(0).max(5).optional(),
+  minRating: z.number().finite().min(0).max(10).optional(),
+  ratingType: z.enum(["average", "adjusted"]).optional(),
+});
+export type ListingFilters = z.infer<typeof listingFiltersSchema>;
+
+// ---------------------------------------------------------------- rows
+
+const rowBase = { $id: z.string(), $createdAt: z.string(), $updatedAt: z.string() };
+const nInt = z.number().int().nullable();
+const nNum = z.number().nullable();
+const nStr = z.string().nullable();
+const intArray = z
+  .array(z.number().int())
+  .nullable()
+  .transform((value) => value ?? []);
+
+export const profileSchema = z.object({ ...rowBase, name: nStr, avatarUrl: nStr });
+export type Profile = z.infer<typeof profileSchema>;
+
+export const gameSchema = z.object({
+  ...rowBase,
+  name: z.string(),
+  year: nInt,
+  isExpansion: z.boolean(),
+  minPlayers: nInt,
+  maxPlayers: nInt,
+  minPlaytime: nInt,
+  maxPlaytime: nInt,
+  rating: nNum,
+  adjustedRating: nNum,
+  weight: nNum,
+  imageUrl: nStr,
+  imageFileId: nStr,
+  infoSyncedAt: nStr,
+  categoryIds: intArray,
+  mechanicIds: intArray,
+  designerIds: intArray,
+  publisherIds: intArray,
+  artistIds: intArray,
+});
+export type Game = z.infer<typeof gameSchema>;
+export type GameSearchResult = Pick<Game, "$id" | "name" | "year">;
+
+export const taxonomySchema = z.object({
+  ...rowBase,
+  type: taxonomyTypeSchema,
+  bggId: z.number().int(),
+  name: z.string(),
+  description: nStr,
+});
+export type Taxonomy = z.infer<typeof taxonomySchema>;
+export type TaxonomyOption = { id: number; name: string };
+
+export const shopSchema = z.object({
+  ...rowBase,
+  name: z.string(),
+  city: z.string(),
+  state: nStr,
+  zip: nStr,
+  address: nStr,
+  websiteUrl: nStr,
+  latitude: nNum,
+  longitude: nNum,
+});
+export type Shop = z.infer<typeof shopSchema>;
+
+export const listingSchema = z.object({
+  ...rowBase,
+  userId: z.string(),
+  gameId: z.string(),
+  description: nStr,
+  condition: conditionSchema,
+  price: z.number().int(),
+  status: listingStatusSchema,
+  preferredShopId: nStr,
+  gameName: z.string(),
+  gameYear: nInt,
+  gameImageFileId: nStr,
+  minPlayers: nInt,
+  maxPlayers: nInt,
+  minPlaytime: nInt,
+  maxPlaytime: nInt,
+  weight: nNum,
+  rating: nNum,
+  adjustedRating: nNum,
+  categoryIds: intArray,
+  mechanicIds: intArray,
+  coverImageId: nStr,
+  imageCount: z.number().int(),
+  hasUnread: z.boolean().nullable(),
+});
+export type Listing = z.infer<typeof listingSchema>;
+
+export const listingImageSchema = z.object({
+  ...rowBase,
+  listingId: z.string(),
+  ownerId: z.string(),
+  fileId: z.string(),
+  width: nInt,
+  height: nInt,
+  mimeType: z.string(),
+});
+export type ListingImage = z.infer<typeof listingImageSchema>;
+
+export const conversationSchema = z.object({
+  ...rowBase,
+  participantIds: z.array(z.string()),
+  senderId: z.string(),
+  recipientId: z.string(),
+  listingId: nStr,
+  listingGameName: nStr,
+  pairKey: z.string(),
+  lastMessageText: nStr,
+  lastMessageAt: nStr,
+  lastSenderId: nStr,
+  senderLastReadAt: z.string(),
+  recipientLastReadAt: z.string(),
+});
+export type Conversation = z.infer<typeof conversationSchema>;
+
+export const messageSchema = z.object({
+  ...rowBase,
+  conversationId: z.string(),
+  senderId: z.string(),
+  text: z.string(),
+});
+export type Message = z.infer<typeof messageSchema>;
+
+export const filterOptionsSchema = z.object({
+  categories: z.array(z.object({ id: z.number(), name: z.string() })),
+  mechanics: z.array(z.object({ id: z.number(), name: z.string() })),
+});
+export type FilterOptions = z.infer<typeof filterOptionsSchema>;
+
+/** The caller's last-read time for a conversation. */
+export function myLastReadAt(conversation: Conversation, userId: string): string {
+  return conversation.senderId === userId
+    ? conversation.senderLastReadAt
+    : conversation.recipientLastReadAt;
+}
+
+/** A conversation is unread when the other side wrote after the caller last read it. */
+export function isConversationUnread(conversation: Conversation, userId: string): boolean {
+  if (!conversation.lastMessageAt || !conversation.lastSenderId) return false;
+  if (conversation.lastSenderId === userId) return false;
+  return (
+    new Date(conversation.lastMessageAt).getTime() >
+    new Date(myLastReadAt(conversation, userId)).getTime()
+  );
+}
+
+/** Orders game search hits like the legacy SQL: exact match, then prefix, then the rest, by name. */
+export function rankGameSearch<T extends { name: string }>(
+  games: T[],
+  query: string,
+  limit: number,
+): T[] {
+  const q = query.trim().toLowerCase();
+  const rank = (name: string) => {
+    const lower = name.toLowerCase();
+    return lower === q ? 0 : lower.startsWith(q) ? 1 : 2;
+  };
+  return games
+    .filter((game) => game.name.toLowerCase().includes(q))
+    .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
+    .slice(0, limit);
+}
+
+// ---------------------------------------------------------------- gtc Function
+
+const listingId = { listingId: idSchema };
+const conversationId = { conversationId: idSchema };
+
+/** Body of an execution of the `gtc` Function. */
+export const gtcActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("ensureProfile") }),
+  z.object({ action: z.literal("createListing"), listing: createListingInputSchema }),
+  z.object({
+    action: z.literal("updateListing"),
+    ...listingId,
+    listing: updateListingInputSchema,
+  }),
+  z.object({ action: z.literal("deleteListing"), ...listingId }),
+  z.object({ action: z.literal("addListingImage"), ...listingId, fileId: idSchema }),
+  z.object({
+    action: z.literal("startConversation"),
+    recipientId: idSchema,
+    listingId: optionalText(MAX_IDENTIFIER_LENGTH).transform((value) => value ?? null),
+    text: messageTextSchema,
+  }),
+  z.object({ action: z.literal("sendMessage"), ...conversationId, text: messageTextSchema }),
+  z.object({ action: z.literal("markRead"), ...conversationId }),
+  // Admin only: also clears `preferredShopId` on listings, which admins cannot write directly.
+  z.object({ action: z.literal("deleteShop"), shopId: idSchema }),
+]);
+export type GtcAction = z.input<typeof gtcActionSchema>;
+export type ParsedGtcAction = z.output<typeof gtcActionSchema>;
+
+export const gtcErrorCodeSchema = z.enum([
+  "invalid_request",
+  "not_found",
+  "forbidden",
+  "conflict",
+  "unauthorized",
+  "internal",
+]);
+export type GtcErrorCode = z.infer<typeof gtcErrorCodeSchema>;
+
+/** Response body of the `gtc` Function. `id` is the created/affected row id. */
+export const gtcActionResultSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), id: z.string(), created: z.boolean().optional() }),
+  z.object({ ok: z.literal(false), error: gtcErrorCodeSchema, message: z.string() }),
+]);
+export type GtcActionResult = z.infer<typeof gtcActionResultSchema>;
+
+/** The `meta` table holds JSON text, e.g. the cached filter options row. */
+export const metaSchema = z.object({ ...rowBase, data: z.string() });

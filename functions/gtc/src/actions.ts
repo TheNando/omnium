@@ -1,0 +1,356 @@
+import {
+  ALLOWED_IMAGE_TYPES,
+  MAX_LISTING_IMAGES,
+  conversationPairKey,
+  isConversationUnread,
+  type Conversation,
+  type Game,
+  type GtcActionResult,
+  type GtcErrorCode,
+  type Listing,
+  type ParsedGtcAction,
+} from "@omnium/schemas";
+import type { FetchGameInfo } from "./bgg/syncGameInfo.ts";
+import { syncGameInfoIfMissing } from "./bgg/syncGameInfo.ts";
+import { ConflictError, type Data, type Store } from "./store.ts";
+
+export type Deps = {
+  store: Store;
+  fetchGameInfo: FetchGameInfo;
+  newId: () => string;
+  now: () => Date;
+  logError: (message: string) => void;
+};
+
+type Failure = Extract<GtcActionResult, { ok: false }>;
+const fail = (error: GtcErrorCode, message: string): Failure => ({ ok: false, error, message });
+const done = (id: string, created?: boolean): GtcActionResult =>
+  created === undefined ? { ok: true, id } : { ok: true, id, created };
+
+const LAST_MESSAGE_PREVIEW_LENGTH = 500;
+
+/** Game fields copied onto a listing so catalog filters run as one query. */
+function gameCopy(game: Game) {
+  return {
+    gameId: game.$id,
+    gameName: game.name,
+    gameYear: game.year,
+    gameImageFileId: game.imageFileId,
+    minPlayers: game.minPlayers,
+    maxPlayers: game.maxPlayers,
+    minPlaytime: game.minPlaytime,
+    maxPlaytime: game.maxPlaytime,
+    weight: game.weight,
+    rating: game.rating,
+    adjustedRating: game.adjustedRating,
+    categoryIds: game.categoryIds,
+    mechanicIds: game.mechanicIds,
+  };
+}
+
+/** Loads the game and enriches it from BGG. Enrichment is best-effort and never fails the action. */
+async function loadSyncedGame({ store, fetchGameInfo, logError }: Deps, gameId: string) {
+  const game = await store.getGame(gameId);
+  if (!game) return null;
+  try {
+    if (await syncGameInfoIfMissing(store, game, fetchGameInfo, logError)) {
+      return (await store.getGame(gameId)) ?? game;
+    }
+  } catch (error) {
+    logError(`Unable to sync game info for game ${gameId}: ${String(error)}`);
+  }
+  return game;
+}
+
+async function checkShop(store: Store, shopId: string | null | undefined): Promise<Failure | null> {
+  if (!shopId) return null;
+  return (await store.getShop(shopId)) ? null : fail("invalid_request", "Shop not found");
+}
+
+async function ownListing(store: Store, listingId: string, userId: string) {
+  const listing = await store.getListing(listingId);
+  // Like the legacy API, someone else's listing looks the same as a missing one.
+  return listing && listing.userId === userId ? listing : null;
+}
+
+const isParticipant = (conversation: Conversation, userId: string) =>
+  conversation.senderId === userId || conversation.recipientId === userId;
+
+/** Recomputes the owner-only `hasUnread` flag of a listing from its conversations. */
+async function refreshHasUnread(store: Store, listingId: string | null) {
+  if (!listingId) return;
+  const listing = await store.getListing(listingId);
+  if (!listing) return;
+  const conversations = await store.listListingConversations(listingId);
+  const hasUnread = conversations.some(
+    (conversation) =>
+      isParticipant(conversation, listing.userId) &&
+      isConversationUnread(conversation, listing.userId),
+  );
+  if (hasUnread !== listing.hasUnread) await store.updateListing(listingId, { hasUnread });
+}
+
+const readTimeKey = (conversation: Conversation, userId: string) =>
+  conversation.senderId === userId ? "senderLastReadAt" : "recipientLastReadAt";
+
+/** Appends a message. Sending also marks the conversation read for the sender. */
+async function appendMessage(deps: Deps, conversation: Conversation, userId: string, text: string) {
+  const { store } = deps;
+  await store.createMessage({
+    conversationId: conversation.$id,
+    senderId: userId,
+    text,
+    participantIds: [conversation.senderId, conversation.recipientId],
+  });
+  const now = deps.now().toISOString();
+  await store.updateConversation(conversation.$id, {
+    lastMessageText: text.slice(0, LAST_MESSAGE_PREVIEW_LENGTH),
+    lastMessageAt: now,
+    lastSenderId: userId,
+    [readTimeKey(conversation, userId)]: now,
+  });
+  await refreshHasUnread(store, conversation.listingId);
+}
+
+async function createListing(
+  deps: Deps,
+  input: Extract<ParsedGtcAction, { action: "createListing" }>["listing"],
+  userId: string,
+): Promise<GtcActionResult> {
+  const { store } = deps;
+  const shopError = await checkShop(store, input.preferredShopId);
+  if (shopError) return shopError;
+  const game = await loadSyncedGame(deps, input.gameId);
+  if (!game) return fail("invalid_request", "Game not found");
+
+  const listingId = deps.newId();
+  const data: Data<Listing> = {
+    userId,
+    description: input.description,
+    condition: input.condition,
+    price: input.price,
+    status: input.status,
+    preferredShopId: input.preferredShopId,
+    ...gameCopy(game),
+    coverImageId: null,
+    imageCount: 0,
+    hasUnread: false,
+  };
+  await store.createListing(listingId, data);
+  await store.refreshFilterOptions();
+  return done(listingId, true);
+}
+
+async function updateListing(
+  deps: Deps,
+  action: Extract<ParsedGtcAction, { action: "updateListing" }>,
+  userId: string,
+): Promise<GtcActionResult> {
+  const { store } = deps;
+  const listing = await ownListing(store, action.listingId, userId);
+  if (!listing) return fail("not_found", "Listing not found");
+  const input = action.listing;
+  const shopError = await checkShop(store, input.preferredShopId);
+  if (shopError) return shopError;
+
+  // Legacy semantics: omitted (or emptied) fields keep their value; preferredShopId can be cleared.
+  const data: Partial<Data<Listing>> = {};
+  if (input.description != null) data.description = input.description;
+  if (input.condition !== undefined) data.condition = input.condition;
+  if (input.price !== undefined) data.price = input.price;
+  if (input.status !== undefined) data.status = input.status;
+  if (input.preferredShopId !== undefined) data.preferredShopId = input.preferredShopId;
+  const gameChanged = input.gameId !== undefined && input.gameId !== listing.gameId;
+  if (gameChanged) {
+    const game = await loadSyncedGame(deps, input.gameId!);
+    if (!game) return fail("invalid_request", "Game not found");
+    Object.assign(data, gameCopy(game));
+  }
+  if (Object.keys(data).length > 0) await store.updateListing(listing.$id, data);
+  if (gameChanged) await store.refreshFilterOptions();
+  return done(listing.$id);
+}
+
+async function deleteListing(deps: Deps, listingId: string, userId: string) {
+  const { store } = deps;
+  const listing = await ownListing(store, listingId, userId);
+  if (!listing) return fail("not_found", "Listing not found");
+  const images = await store.listListingImages(listing.$id);
+  await store.deleteListingImages(listing.$id);
+  for (const image of images) {
+    try {
+      await store.deleteFile(image.fileId);
+    } catch (error) {
+      deps.logError(`Unable to delete file ${image.fileId}: ${String(error)}`);
+    }
+  }
+  // Conversations about the listing stay, detached from it (legacy ON DELETE SET NULL).
+  for (const conversation of await store.listListingConversations(listing.$id)) {
+    await store.updateConversation(conversation.$id, { listingId: null });
+  }
+  await store.deleteListing(listing.$id);
+  await store.refreshFilterOptions();
+  return done(listing.$id);
+}
+
+async function addListingImage(
+  deps: Deps,
+  { listingId, fileId }: { listingId: string; fileId: string },
+  userId: string,
+): Promise<GtcActionResult> {
+  const { store } = deps;
+  const file = await store.getFile(fileId);
+  const listing = await ownListing(store, listingId, userId);
+  // A file the caller did not upload is never touched, so it cannot be deleted by mistake.
+  if (!file || !file.$permissions.some((permission) => permission.includes(`user:${userId}`))) {
+    return fail("not_found", "Image not found");
+  }
+  const discard = async (failure: Failure) => {
+    await store.deleteFile(fileId).catch(() => {});
+    return failure;
+  };
+  if (!listing) return discard(fail("not_found", "Listing not found"));
+  if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.mimeType)) {
+    return discard(fail("invalid_request", "Images must be webp, png, or jpg."));
+  }
+  if (!(await store.reserveImageSlot(listing.$id, MAX_LISTING_IMAGES))) {
+    return discard(fail("conflict", `You can upload up to ${MAX_LISTING_IMAGES} images.`));
+  }
+  try {
+    await store.lockFile(fileId);
+    const image = await store.createListingImage({
+      listingId: listing.$id,
+      ownerId: userId,
+      fileId,
+      width: null,
+      height: null,
+      mimeType: file.mimeType,
+    });
+    // The cover is the oldest image, which also settles two first uploads racing.
+    const [first] = await store.listListingImages(listing.$id);
+    const coverImageId = first?.fileId ?? fileId;
+    if (coverImageId !== listing.coverImageId) {
+      await store.updateListing(listing.$id, { coverImageId });
+    }
+    return done(image.$id, true);
+  } catch (error) {
+    deps.logError(`Unable to save image ${fileId}: ${String(error)}`);
+    await store.releaseImageSlot(listing.$id).catch(() => {});
+    return discard(fail("internal", "Unable to save image"));
+  }
+}
+
+async function startConversation(
+  deps: Deps,
+  action: Extract<ParsedGtcAction, { action: "startConversation" }>,
+  userId: string,
+): Promise<GtcActionResult> {
+  const { store } = deps;
+  const { recipientId, listingId, text } = action;
+  if (recipientId === userId) {
+    return fail("invalid_request", "Cannot start a conversation with yourself");
+  }
+  if (!(await store.getUser(recipientId))) return fail("invalid_request", "recipient not found");
+  let listingGameName: string | null = null;
+  if (listingId) {
+    const listing = await store.getListing(listingId);
+    if (!listing || listing.userId !== recipientId) {
+      return fail("invalid_request", "listing does not belong to the recipient");
+    }
+    listingGameName = listing.gameName;
+  }
+
+  const pairKey = conversationPairKey(userId, recipientId, listingId);
+  let conversation = await store.findConversationByPairKey(pairKey);
+  let created = false;
+  if (!conversation) {
+    const now = deps.now().toISOString();
+    try {
+      conversation = await store.createConversation({
+        participantIds: [userId, recipientId],
+        senderId: userId,
+        recipientId,
+        listingId,
+        listingGameName,
+        pairKey,
+        lastMessageText: null,
+        lastMessageAt: null,
+        lastSenderId: null,
+        senderLastReadAt: now,
+        recipientLastReadAt: now,
+      });
+      created = true;
+    } catch (error) {
+      // Someone created the same conversation at the same time: append to theirs.
+      if (!(error instanceof ConflictError)) throw error;
+      conversation = await store.findConversationByPairKey(pairKey);
+      if (!conversation) throw error;
+    }
+  }
+  await appendMessage(deps, conversation, userId, text);
+  return done(conversation.$id, created);
+}
+
+async function loadOwnConversation(store: Store, conversationId: string, userId: string) {
+  const conversation = await store.getConversation(conversationId);
+  if (!conversation) return fail("not_found", "Conversation not found");
+  if (!isParticipant(conversation, userId)) return fail("forbidden", "Forbidden");
+  return conversation;
+}
+
+async function ensureProfile({ store }: Deps, userId: string): Promise<GtcActionResult> {
+  const user = await store.getUser(userId);
+  if (!user) return fail("unauthorized", "Sign in first.");
+  const existing = await store.getProfile(userId);
+  const avatarUrl = (await store.getGoogleAvatar(userId)) ?? existing?.avatarUrl ?? null;
+  const name = user.name || existing?.name || null;
+  if (!existing || existing.name !== name || existing.avatarUrl !== avatarUrl) {
+    await store.upsertProfile(userId, { name, avatarUrl });
+  }
+  return done(userId, !existing);
+}
+
+export async function runAction(
+  deps: Deps,
+  action: ParsedGtcAction,
+  userId: string,
+): Promise<GtcActionResult> {
+  const { store } = deps;
+  switch (action.action) {
+    case "ensureProfile":
+      return ensureProfile(deps, userId);
+    case "createListing":
+      return createListing(deps, action.listing, userId);
+    case "updateListing":
+      return updateListing(deps, action, userId);
+    case "deleteListing":
+      return deleteListing(deps, action.listingId, userId);
+    case "addListingImage":
+      return addListingImage(deps, action, userId);
+    case "startConversation":
+      return startConversation(deps, action, userId);
+    case "sendMessage": {
+      const conversation = await loadOwnConversation(store, action.conversationId, userId);
+      if ("ok" in conversation) return conversation;
+      await appendMessage(deps, conversation, userId, action.text);
+      return done(conversation.$id);
+    }
+    case "markRead": {
+      const conversation = await loadOwnConversation(store, action.conversationId, userId);
+      if ("ok" in conversation) return conversation;
+      await store.updateConversation(conversation.$id, {
+        [readTimeKey(conversation, userId)]: deps.now().toISOString(),
+      });
+      await refreshHasUnread(store, conversation.listingId);
+      return done(conversation.$id);
+    }
+    case "deleteShop": {
+      // Non-admins get 404, not 403, like the legacy requireAdmin.
+      if (!(await store.isAdmin(userId))) return fail("not_found", "Not found");
+      if (!(await store.getShop(action.shopId))) return fail("not_found", "Shop not found");
+      await store.clearPreferredShop(action.shopId);
+      await store.deleteShop(action.shopId);
+      return done(action.shopId);
+    }
+  }
+}

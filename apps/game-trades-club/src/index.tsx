@@ -1,0 +1,52 @@
+import { render } from "preact";
+import { LocationProvider, Router, Route } from "preact-iso";
+import { configureAppwrite } from "@omnium/appwrite";
+import { QueryClientProvider, createQueryClient } from "@omnium/query";
+
+import { Header } from "./components/Header";
+import { AddListingPage } from "./features/listings/AddListingPage";
+import { AdminPage } from "./features/admin/AdminPage";
+import { BrowsePage } from "./features/browse/BrowsePage";
+import { HomePage } from "./features/home/HomePage";
+import { InboxPage } from "./features/inbox/InboxPage";
+import { ListingsPage } from "./features/listings/ListingsPage";
+import { ShopsPage } from "./features/shops/ShopsPage";
+import { UsersPage } from "./features/users/UsersPage";
+import { NotFoundPage } from "./features/NotFoundPage";
+
+import "./style.css";
+
+configureAppwrite({
+  endpoint: import.meta.env["VITE_APPWRITE_ENDPOINT"],
+  projectId: import.meta.env["VITE_APPWRITE_PROJECT_ID"],
+});
+
+/** Renders the application's route hierarchy and persistent header. */
+export function App() {
+  return (
+    <LocationProvider>
+      <Header />
+      <main>
+        <Router>
+          <Route path="/" component={HomePage} />
+          <Route path="/browse" component={BrowsePage} />
+          <Route path="/listings/:id" component={ListingsPage} />
+          <Route path="/inbox" component={InboxPage} />
+          <Route path="/inbox/:id" component={InboxPage} />
+          <Route path="/users/:id" component={UsersPage} />
+          <Route path="/add-listing" component={AddListingPage} />
+          <Route path="/shops" component={ShopsPage} />
+          <Route path="/admin/shops" component={AdminPage} />
+          <Route default component={NotFoundPage} />
+        </Router>
+      </main>
+    </LocationProvider>
+  );
+}
+
+render(
+  <QueryClientProvider client={createQueryClient()}>
+    <App />
+  </QueryClientProvider>,
+  document.getElementById("app")!,
+);
