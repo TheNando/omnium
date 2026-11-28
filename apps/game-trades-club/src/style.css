@@ -48,28 +48,35 @@
   prefersdark: true;
   color-scheme: dark;
 
-  --color-base-100: oklch(20% 0.022 170);
-  --color-base-200: oklch(24% 0.028 170);
-  --color-base-300: oklch(30% 0.032 170);
-  --color-base-content: oklch(94% 0.018 80);
+  /* Warm charcoal palette.
+     base-100 = page background (#171918)
+     base-200 = cards and navigation (#222623)
+     base-300 = borders and dividers (#414B43) */
+  --color-base-100: #0e1829;
+  --color-base-200: #152333;
+  --color-base-300: #414b43;
+  --color-base-content: #f2f0e8;
 
-  --color-primary: oklch(72% 0.17 35);
-  --color-primary-content: oklch(18% 0.03 30);
-  --color-secondary: oklch(74% 0.115 150);
-  --color-secondary-content: oklch(18% 0.03 150);
-  --color-accent: oklch(82% 0.14 85);
-  --color-accent-content: oklch(20% 0.04 70);
-  --color-neutral: oklch(16% 0.018 170);
-  --color-neutral-content: oklch(94% 0.018 80);
+  /* Primary: golden amber, charcoal text on top */
+  --color-primary: #e9b65b;
+  --color-primary-content: #171918;
+  /* Secondary: soft sage (available, successful trades, reputation) */
+  --color-secondary: #9bc5a3;
+  --color-secondary-content: #171918;
+  --color-accent: #e9b65b;
+  --color-accent-content: #171918;
+  /* Neutral: muted evergreen, raised surfaces */
+  --color-neutral: #2d342f;
+  --color-neutral-content: #f2f0e8;
 
-  --color-info: oklch(78% 0.12 220);
-  --color-info-content: oklch(18% 0.03 220);
-  --color-success: oklch(74% 0.14 150);
-  --color-success-content: oklch(18% 0.03 150);
-  --color-warning: oklch(82% 0.15 75);
-  --color-warning-content: oklch(20% 0.04 70);
-  --color-error: oklch(70% 0.18 25);
-  --color-error-content: oklch(18% 0.03 25);
+  --color-info: #8fb8d9;
+  --color-info-content: #171918;
+  --color-success: #9bc5a3;
+  --color-success-content: #171918;
+  --color-warning: #e9b65b;
+  --color-warning-content: #171918;
+  --color-error: #f28d82;
+  --color-error-content: #171918;
 
   --radius-selector: 0.75rem;
   --radius-field: 0.625rem;
