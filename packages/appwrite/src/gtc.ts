@@ -287,6 +287,38 @@ export async function getUserProfile(
   };
 }
 
+export type HeroListing = Listing & { seller: Profile | null; preferredShop: Shop | null };
+
+/** The newest open listings with their sellers and shops, for the landing page. */
+export async function listHeroListings(limit = 6): Promise<HeroListing[]> {
+  const listings = await listRows(
+    GTC_TABLES.listings,
+    [Query.equal("status", ["open"]), Query.orderDesc("$createdAt"), Query.limit(limit)],
+    listingSchema,
+  );
+  if (listings.length === 0) return [];
+  const shopIds = [
+    ...new Set(listings.flatMap((l) => (l.preferredShopId ? [l.preferredShopId] : []))),
+  ];
+  const [profiles, shops] = await Promise.all([
+    getProfiles(listings.map((l) => l.userId)),
+    shopIds.length
+      ? listRows(
+          GTC_TABLES.shops,
+          [Query.equal("$id", shopIds), Query.limit(shopIds.length)],
+          shopSchema,
+        )
+      : [],
+  ]);
+  const shopById = new Map(shops.map((shop) => [shop.$id, shop]));
+  return listings.map((listing) => ({
+    ...listing,
+    hasUnread: false,
+    seller: profiles.get(listing.userId) ?? null,
+    preferredShop: listing.preferredShopId ? (shopById.get(listing.preferredShopId) ?? null) : null,
+  }));
+}
+
 export async function getFilterOptions(): Promise<FilterOptions> {
   const row = await getRow(GTC_TABLES.meta, FILTER_OPTIONS_ROW_ID, metaSchema);
   if (!row) return { categories: [], mechanics: [] };

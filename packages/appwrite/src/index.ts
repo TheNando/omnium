@@ -6,6 +6,7 @@ export type {
   ConversationItem,
   ConversationThread,
   GtcUser,
+  HeroListing,
   ListingDetail,
   ThreadMessage,
   UserProfile,

@@ -1,11 +1,16 @@
 import { useState, useMemo, useEffect, useRef } from "preact/hooks";
+import { gtc, type HeroListing } from "@omnium/appwrite";
+import { useHeroListings } from "@omnium/query";
 import { shuffle } from "../../lib/array";
+import { formatCondition, formatPrice } from "../../lib/format";
 
 type MiniCard = {
   title: string;
   meta: string;
   accent: (typeof ACCENTS)[number];
   emoji: string;
+  imageUrl: string | null;
+  byline: string | null;
 };
 
 const ACCENTS = [
@@ -24,7 +29,7 @@ const HERO_CARDS: Array<Partial<MiniCard>> = [
   },
   {
     title: "Brass: Birmingham",
-    meta: "Good · trade",
+    meta: "Good · $30",
     emoji: "🏭",
   },
   { title: "Catan", meta: "Open box · $25", emoji: "🐑" },
@@ -35,7 +40,7 @@ const HERO_CARDS: Array<Partial<MiniCard>> = [
   },
   {
     title: "Carcassonne",
-    meta: "Like new · trade",
+    meta: "Like new · $30",
     emoji: "🏰",
   },
   { title: "Pandemic", meta: "Good · $20", emoji: "🦠" },
@@ -45,7 +50,7 @@ const HERO_CARDS: Array<Partial<MiniCard>> = [
     emoji: "🏛️",
   },
   { title: "Azul", meta: "Open box · $24", emoji: "🎨" },
-  { title: "Splendor", meta: "Good · trade", emoji: "💎" },
+  { title: "Splendor", meta: "Good · $30", emoji: "💎" },
   {
     title: "Terraforming Mars",
     meta: "Like new · $48",
@@ -57,7 +62,7 @@ const HERO_CARDS: Array<Partial<MiniCard>> = [
     meta: "Like new · $55",
     emoji: "🌳",
   },
-  { title: "Gloomhaven", meta: "Good · trade", emoji: "⚔️" },
+  { title: "Gloomhaven", meta: "Good · $30", emoji: "⚔️" },
 ];
 
 const HERO_SLOTS = 3;
@@ -66,6 +71,24 @@ const LIFT_PX = 110;
 const LIFT_MS = 180;
 const FLIP_MS = 300;
 const FLIP_STAGGER_MS = 80;
+
+/** Turns a real listing into a hero card. */
+function listingToCard(listing: HeroListing): Partial<MiniCard> {
+  const imageUrl = listing.coverImageId
+    ? gtc.listingThumbUrl(listing.coverImageId)
+    : listing.gameImageFileId
+      ? gtc.gameThumbUrl(listing.gameImageFileId)
+      : null;
+  const seller = listing.seller?.name?.trim().split(/\s+/)[0];
+  const place = listing.preferredShop?.name ?? "nearby";
+  return {
+    title: listing.gameName,
+    meta: `${formatCondition(listing.condition)} · ${formatPrice(listing.price)}`,
+    emoji: "🎲",
+    imageUrl,
+    byline: seller ? `Listed by ${seller} · ${place}` : null,
+  };
+}
 
 function getRandomCards(cards: typeof HERO_CARDS, count: number): typeof HERO_CARDS {
   const shuffled = shuffle(cards);
@@ -123,7 +146,7 @@ function MiniCard({
   const [shown, setShown] = useState(card);
   const [flipping, setFlipping] = useState(false);
   const mounted = useRef(false);
-  const { emoji, meta, title } = shown;
+  const { emoji, meta, title, imageUrl, byline } = shown;
 
   useEffect(() => {
     if (!mounted.current) {
@@ -170,18 +193,23 @@ function MiniCard({
       >
         <div class="flip-face relative rounded-2xl border border-base-300 bg-base-100 shadow-lg p-4">
           <div
-            class="aspect-4/3 rounded-xl grid place-items-center text-5xl card-accent-transition"
+            class="aspect-4/3 rounded-xl grid place-items-center text-5xl card-accent-transition overflow-hidden"
             style={{
               backgroundColor: shown.accent,
             }}
           >
-            <span aria-hidden="true">{emoji}</span>
+            {imageUrl ? (
+              <img src={imageUrl} alt={title} class="w-full h-full object-contain" loading="lazy" />
+            ) : (
+              <span aria-hidden="true">{emoji}</span>
+            )}
           </div>
           <div class="mt-3 flex items-baseline justify-between gap-2">
             <p class="font-display text-lg leading-tight truncate transition-opacity">{title}</p>
             <span class="text-[10px] uppercase tracking-wider text-base-content/55">Listing</span>
           </div>
           <p class="text-sm text-base-content/65 mt-0.5">{meta}</p>
+          {byline && <p class="text-xs text-base-content/60 mt-1 truncate">{byline}</p>}
         </div>
         {/* Card back, shown while the front is turned away */}
         <div
@@ -195,12 +223,18 @@ function MiniCard({
 
 /** Renders the interactive stack of listing cards in the homepage hero. */
 export function HeroStack() {
+  const listingsQuery = useHeroListings();
+  const pool = useMemo(() => {
+    const real = (listingsQuery.data ?? []).map(listingToCard);
+    // Fall back to sample cards until there are enough real listings to shuffle.
+    return real.length >= HERO_SLOTS ? real : HERO_CARDS;
+  }, [listingsQuery.data]);
   const [seed, setSeed] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [isSpinning, setIsSpinning] = useState(false);
   // Back-to-front order of slot indices. The last entry is the top card.
   const [stack, setStack] = useState<number[]>(() =>
-    HERO_CARDS.slice(0, HERO_SLOTS).map((_, i) => i),
+    Array.from({ length: HERO_SLOTS }, (_, i) => i),
   );
   const [lift, setLift] = useState<{
     slot: number;
@@ -212,9 +246,9 @@ export function HeroStack() {
   const cardEls = useRef<(HTMLDivElement | null)[]>([]);
 
   const cards = useMemo(() => {
-    return getRandomCards(HERO_CARDS, HERO_SLOTS);
+    return getRandomCards(pool, HERO_SLOTS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seed]); // seed is used to trigger re-randomization
+  }, [seed, pool]); // seed is used to trigger re-randomization
 
   useEffect(() => {
     return () => timers.current.forEach((t) => clearTimeout(t));

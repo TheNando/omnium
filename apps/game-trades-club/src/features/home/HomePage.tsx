@@ -1,7 +1,17 @@
+import { useHeroListings } from "@omnium/query";
 import { HeroStack } from "./HeroStack";
 
 /** Renders the marketplace landing page. */
 export function HomePage() {
+  const heroListings = useHeroListings().data ?? [];
+  // Distinct real sellers (with a photo or a name) and the shops they meet at.
+  const sellers = [
+    ...new Map(
+      heroListings.flatMap((l) => (l.seller?.name ? [[l.userId, l.seller] as const] : [])),
+    ).values(),
+  ].slice(0, 4);
+  const shop = heroListings.find((l) => l.preferredShop)?.preferredShop ?? null;
+
   return (
     <div class="min-h-screen bg-base-100 text-base-content">
       {/* ── Hero ──────────────────────────────────────────────────── */}
@@ -15,18 +25,16 @@ export function HomePage() {
             </span>
 
             <h1 class="font-display mt-5 text-[3.25rem] sm:text-6xl lg:text-[5.25rem] leading-[0.95] font-medium tracking-tight">
-              Trade board games
+              Got games?
               <br />
-              with neighbors you'll{" "}
-              <span class="font-display-wonk italic deco-underline text-primary">
-                actually meet
-              </span>
-              .
+              Want games?
+              <br />
+              <span class="font-display-wonk italic text-primary">Let's trade.</span>
             </h1>
 
             <p class="mt-6 max-w-xl text-lg text-base-content/75 leading-relaxed">
-              No shipping anxiety. No mystery sellers. Swap games with people in your city and hand
-              them off at a local game shop you already know and trust.
+              Find something new to play, pass on a favorite, and meet people in your city who love
+              games as much as you do. Buy, sell, or swap - then hand it off at a local game shop.
             </p>
 
             <div class="mt-8 flex flex-wrap items-center gap-3">
@@ -51,18 +59,46 @@ export function HomePage() {
               </a>
             </div>
 
-            <dl class="mt-10 grid grid-cols-3 gap-3 sm:gap-6 md:pb-16 max-w-md">
-              {[
-                { k: "Local", v: "Meet within your city" },
-                { k: "$0", v: "No shipping, ever" },
-                { k: "Verified", v: "Trusted game shops" },
-              ].map((s) => (
-                <div key={s.k} class="border-l-2 border-primary/60 pl-3">
-                  <dt class="font-display text-2xl sm:text-3xl font-medium leading-none">{s.k}</dt>
-                  <dd class="mt-1 text-xs sm:text-sm text-base-content/65 leading-snug">{s.v}</dd>
-                </div>
-              ))}
-            </dl>
+            {(sellers.length > 0 || shop) && (
+              <div class="mt-8 md:pb-16 flex flex-wrap items-center gap-x-5 gap-y-3">
+                {sellers.length > 0 && (
+                  <div class="flex items-center gap-3">
+                    <div class="flex -space-x-2">
+                      {sellers.map((seller) => (
+                        <span
+                          key={seller.$id}
+                          class="w-9 h-9 rounded-full overflow-hidden border-2 border-base-200 bg-base-300 grid place-items-center text-sm font-semibold"
+                          title={seller.name ?? undefined}
+                        >
+                          {seller.avatarUrl ? (
+                            <img
+                              src={seller.avatarUrl}
+                              alt={seller.name ?? ""}
+                              referrerpolicy="no-referrer"
+                              class="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span aria-hidden="true">
+                              {(seller.name ?? "?").charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    <span class="text-sm text-base-content/75">
+                      Find players in your neighborhood.
+                    </span>
+                  </div>
+                )}
+                {shop && (
+                  <span class="inline-flex items-center gap-2 text-sm text-base-content/75">
+                    <span class="w-1.5 h-1.5 rounded-full bg-secondary" />
+                    Meet-ups at {shop.name}
+                    {shop.city ? `, ${shop.city}` : ""}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Stacked "listing cards" composition */}
@@ -81,12 +117,11 @@ export function HomePage() {
                 How it works
               </p>
               <h2 class="font-display text-4xl md:text-5xl font-medium mt-3 max-w-xl leading-tight">
-                Three friendly steps, zero shipping labels.
+                From your shelf to game night in three steps.
               </h2>
             </div>
             <p class="text-base-content/65 max-w-sm">
-              Built around the simplest, most human way to swap a game: agree online, meet in
-              person.
+              Agree online, meet in person, and pass the game along to someone who'll play it.
             </p>
           </div>
 
@@ -99,7 +134,7 @@ export function HomePage() {
             />
             <Step
               n="02"
-              title="Match with a neighbor"
+              title="Meet a neighbor"
               body="Get a message from someone nearby who wants the game. Pick a time and a shop that works for both of you."
               tone="secondary"
             />
@@ -115,66 +150,35 @@ export function HomePage() {
 
       {/* ── Why us ───────────────────────────────────────────────── */}
       <section class="px-4 md:px-8 pb-20 md:pb-28">
-        <div class="max-w-6xl mx-auto rounded-3xl border border-base-300 bg-base-200/60 overflow-hidden">
-          <div class="grid md:grid-cols-[1.1fr_1fr]">
-            <div class="p-8 md:p-12 bg-base-200/80 border-b md:border-b-0 md:border-r border-base-300">
-              <p class="text-xs uppercase tracking-[0.22em] text-base-content/55 font-semibold">
-                The old way
-              </p>
-              <h3 class="font-display text-3xl md:text-4xl mt-2 leading-tight text-base-content/70">
-                Ship blindly to a stranger and hope for the best.
-              </h3>
-              <ul class="mt-6 space-y-3 text-base-content/65">
-                {[
-                  "Shipping a heavy box costs more than the game",
-                  "Damage and lost packages are on you",
-                  "You never actually meet another player",
-                  "Days or weeks before anything happens",
-                ].map((t) => (
-                  <li key={t} class="flex gap-3">
-                    <span class="mt-2 w-1.5 h-1.5 rounded-full bg-base-content/30 flex-none" />
-                    <span>{t}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div class="p-8 md:p-12 relative">
-              <p class="text-xs uppercase tracking-[0.22em] text-primary font-semibold">
-                The Club way
-              </p>
-              <h3 class="font-display text-3xl md:text-4xl mt-2 leading-tight">
-                Trade in person with someone from <span class="text-primary">your own scene</span>.
-              </h3>
-              <ul class="mt-6 space-y-3">
-                {[
-                  { k: "Zero shipping cost", v: "Always free — you meet up" },
-                  {
-                    k: "Inspect before you trade",
-                    v: "See the box, count the pieces",
-                  },
-                  { k: "Real community", v: "Faces, not usernames" },
-                  { k: "Same-week swaps", v: "Most trades happen within days" },
-                ].map((row) => (
-                  <li key={row.k} class="flex items-start gap-3">
-                    <span class="mt-1 inline-flex w-5 h-5 rounded-md bg-primary/15 text-primary items-center justify-center flex-none">
-                      <svg
-                        viewBox="0 0 24 24"
-                        class="w-3.5 h-3.5 fill-none stroke-current"
-                        stroke-width="3"
-                      >
-                        <path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5L20 7" />
-                      </svg>
-                    </span>
-                    <span>
-                      <span class="font-medium">{row.k}.</span>{" "}
-                      <span class="text-base-content/70">{row.v}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
+        <div class="max-w-6xl mx-auto rounded-3xl border border-base-300 bg-base-200 p-8 md:p-12">
+          <p class="text-xs uppercase tracking-[0.22em] text-primary font-semibold">The Club way</p>
+          <h3 class="font-display text-3xl md:text-4xl mt-2 leading-tight max-w-2xl">
+            Games are better when you <span class="text-primary">share them in person</span>.
+          </h3>
+          <ul class="mt-8 grid sm:grid-cols-2 gap-x-10 gap-y-4">
+            {[
+              { k: "Real community", v: "Faces, not usernames" },
+              { k: "Inspect before you buy", v: "See the box, count the pieces" },
+              { k: "No shipping costs", v: "You meet up, so nothing gets mailed" },
+              { k: "Quick hand-offs", v: "Pick a time that suits you both" },
+            ].map((row) => (
+              <li key={row.k} class="flex items-start gap-3">
+                <span class="mt-1 inline-flex w-5 h-5 rounded-md bg-primary/15 text-primary items-center justify-center flex-none">
+                  <svg
+                    viewBox="0 0 24 24"
+                    class="w-3.5 h-3.5 fill-none stroke-current"
+                    stroke-width="3"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5L20 7" />
+                  </svg>
+                </span>
+                <span>
+                  <span class="font-medium">{row.k}.</span>{" "}
+                  <span class="text-base-content/70">{row.v}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
@@ -268,18 +272,23 @@ type StepProps = {
 };
 
 function Step({ n, title, body, tone }: StepProps) {
-  const ring =
-    tone === "primary" ? "text-primary" : tone === "secondary" ? "text-secondary" : "text-accent";
+  const styles = {
+    primary: { card: "bg-base-200", num: "text-primary" },
+    secondary: { card: "bg-secondary/15", num: "text-secondary-strong" },
+    accent: { card: "bg-accent/20", num: "text-accent-strong" },
+  }[tone];
   return (
-    <li class="group relative rounded-2xl border border-base-300 bg-base-100 p-6 md:p-7 hover:border-base-content/30 transition-colors">
+    <li
+      class={`group relative rounded-2xl border border-base-300 ${styles.card} p-6 md:p-7 hover:border-base-content/30 transition-colors`}
+    >
       <div class="flex items-start justify-between gap-3">
-        <span class={`font-display text-5xl md:text-6xl font-medium leading-none ${ring}`}>
+        <span class={`font-display text-5xl md:text-6xl font-medium leading-none ${styles.num}`}>
           {n}
         </span>
         <span class="mt-2 h-px flex-1 bg-base-300 group-hover:bg-base-content/30 transition-colors" />
       </div>
       <h3 class="font-display text-2xl mt-5 leading-snug">{title}</h3>
-      <p class="mt-3 text-base-content/70 leading-relaxed">{body}</p>
+      <p class="mt-3 text-base-content/75 leading-relaxed">{body}</p>
     </li>
   );
 }

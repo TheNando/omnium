@@ -16,6 +16,7 @@ export const gtcKeys = {
   listing: (id: string) => ["gtc", "listing", id] as const,
   games: (q: string) => ["gtc", "games", q] as const,
   shops: ["gtc", "shops"] as const,
+  heroListings: ["gtc", "listings", "hero"] as const,
   filterOptions: ["gtc", "filterOptions"] as const,
   profile: (id: string) => ["gtc", "profile", id] as const,
   conversations: ["gtc", "conversations"] as const,
@@ -70,6 +71,14 @@ export const useGames = (q: string) =>
     queryFn: () => gtc.searchGames(q),
     enabled: q.trim().length >= 2,
     staleTime: 60_000,
+  });
+
+/** Newest open listings with seller and shop, for the landing page hero. */
+export const useHeroListings = () =>
+  useQuery({
+    queryKey: gtcKeys.heroListings,
+    queryFn: () => gtc.listHeroListings(),
+    staleTime: 5 * 60_000,
   });
 
 export const useShops = () => useQuery({ queryKey: gtcKeys.shops, queryFn: gtc.listShops });
