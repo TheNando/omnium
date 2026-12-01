@@ -1,0 +1,212 @@
+# Game Trades Club architecture
+
+These diagrams are based on `functions/gtc`, `functions/gtc-game-ranks`, `apps/game-trades-club/src/index.tsx`, and the Appwrite port plan.
+
+## 1. System architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["apps/game-trades-club (Preact Site)"]
+    UI[Pages & components]
+    Q["@omnium/query<br/>TanStack hooks"]
+    AW["@omnium/appwrite<br/>gtc.ts wrappers + Zod"]
+    UI --> Q --> AW
+  end
+
+  subgraph Appwrite
+    Auth[Auth<br/>Google OAuth2]
+    Teams[Team: admins]
+    DB[(TablesDB: gtc)]
+    ST[(Storage<br/>listing-images<br/>game-images)]
+    RT[Realtime]
+    FN["Function: gtc<br/>(trusted writes)"]
+    RANKS["Function: gtc-game-ranks<br/>(weekly cron)"]
+  end
+
+  BGG[(BoardGameGeek<br/>API + ranks CSV)]
+
+  AW -- sign in / session --> Auth
+  AW -- reads --> DB
+  AW -- admin shop writes --> DB
+  AW -- upload / preview --> ST
+  AW -- execute action --> FN
+  AW -- subscribe conversations --> RT
+  FN --> DB
+  FN --> ST
+  FN -- enrich games --> BGG
+  RANKS -- download CSV --> BGG
+  RANKS -- upsert games, resync listings --> DB
+  DB -.events.-> RT
+  Teams -.permissions.-> DB
+```
+
+## 2. Data model
+
+```mermaid
+erDiagram
+  PROFILES ||--o{ LISTINGS : owns
+  GAMES ||--o{ LISTINGS : "copied onto"
+  SHOPS |o--o{ LISTINGS : "preferred shop"
+  LISTINGS ||--o{ LISTING_IMAGES : "has up to 3"
+  LISTINGS |o--o{ CONVERSATIONS : "about"
+  PROFILES ||--o{ CONVERSATIONS : "sender / recipient"
+  CONVERSATIONS ||--o{ MESSAGES : contains
+  TAXONOMY }o--o{ GAMES : "categoryIds, mechanicIds, ..."
+
+  PROFILES { string id PK "Appwrite user id" string name string avatarUrl }
+  GAMES { string id PK "BGG id" string name int year float rating float weight string imageFileId }
+  TAXONOMY { enum type string bggId string name }
+  SHOPS { string id PK string name }
+  LISTINGS { string userId string gameId enum condition int price enum status int imageCount string coverImageId bool hasUnread }
+  LISTING_IMAGES { string listingId string ownerId string fileId string mimeType }
+  CONVERSATIONS { string pairKey UK string senderId string recipientId string listingId string lastMessageAt string lastSenderId }
+  MESSAGES { string conversationId string senderId string text }
+```
+
+## 3. Who can write what
+
+```mermaid
+flowchart TD
+  W{Write type} -->|Shop create/update| A1["Client → TablesDB<br/>(team:admins only)"]
+  W -->|Shop delete| F
+  W -->|Image file upload| A2["Client → Storage<br/>(file perms user:caller)"]
+  W -->|Profile, listing, image record,<br/>conversation, message, read state| F["gtc Function<br/>validates with Zod, forces userId = caller"]
+  F --> C1[ownership checks]
+  F --> C2[3-image limit, atomic slot]
+  F --> C3[pairKey dedupe]
+  F --> C4[game denormalization + BGG sync]
+  F --> C5[hasUnread recompute]
+```
+
+## 4. Sign-in
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant App
+  participant Auth as Appwrite Auth
+  participant G as Google
+  participant FN as gtc Function
+  U->>App: Sign in
+  App->>Auth: createOAuth2Session(Google)
+  Auth->>G: OAuth redirect
+  G-->>Auth: callback
+  Auth-->>App: session cookie
+  App->>FN: ensureProfile
+  FN->>Auth: users.get + Google avatar
+  FN->>FN: upsert profiles row if name or avatar changed
+  FN-->>App: { ok, id, created }
+```
+
+## 5. Creating a listing with images
+
+```mermaid
+sequenceDiagram
+  actor S as Seller
+  participant App
+  participant FN as gtc Function
+  participant DB as TablesDB
+  participant ST as Storage
+  participant BGG
+  S->>App: Fill in form (game, condition, price, shop)
+  App->>FN: createListing
+  FN->>DB: check shop exists, load game
+  opt game missing data
+    FN->>BGG: fetch game info
+    FN->>DB: upsert taxonomy + stats
+    FN->>ST: cache cover in game-images
+  end
+  FN->>DB: create listing (game fields copied, read any)
+  FN->>DB: refresh filterOptions
+  FN-->>App: listingId
+  loop each image (max 3)
+    App->>ST: upload to listing-images
+    App->>FN: addListingImage {listingId, fileId}
+    FN->>ST: check caller owns file + mime type
+    FN->>DB: reserveImageSlot(max 3)
+    alt slot available
+      FN->>ST: lock file
+      FN->>DB: create listingImages row, set coverImageId to oldest
+    else limit reached or error
+      FN->>DB: release slot (on error)
+      FN->>ST: delete file
+      FN-->>App: conflict / error
+    end
+  end
+```
+
+## 6. Messaging and unread state
+
+```mermaid
+sequenceDiagram
+  actor B as Buyer
+  actor O as Owner
+  participant FN as gtc Function
+  participant DB as TablesDB
+  participant RT as Realtime
+  B->>FN: startConversation {recipientId, listingId, text}
+  FN->>FN: reject self / unknown recipient / listing not owned by recipient
+  FN->>DB: find by pairKey
+  alt not found
+    FN->>DB: create conversation (409 → refetch existing)
+  end
+  FN->>DB: create message, update lastMessage*, buyer read time
+  FN->>DB: recompute listing.hasUnread
+  DB-->>RT: conversation updated
+  RT-->>O: invalidate conversations query → unread badge
+  O->>FN: markRead {conversationId}
+  FN->>DB: set owner's lastReadAt, recompute hasUnread
+  O->>FN: sendMessage {conversationId, text}
+  FN->>FN: participant check
+  FN->>DB: append message + update conversation
+```
+
+## 7. Listing status
+
+`status` is a field the owner sets by hand. The app doesn't enforce any transitions.
+
+```mermaid
+stateDiagram-v2
+  [*] --> open: createListing
+  open --> pending: owner updates
+  pending --> open: owner updates
+  pending --> complete: owner updates
+  open --> complete: owner updates
+  complete --> open: owner updates
+  open --> [*]: deleteListing
+  pending --> [*]: deleteListing
+  complete --> [*]: deleteListing
+  note right of [*]
+    On delete: images and files removed,
+    conversations kept with listingId = null
+  end note
+```
+
+## 8. Weekly game catalog refresh
+
+```mermaid
+flowchart LR
+  Cron([Weekly cron]) --> R[gtc-game-ranks]
+  R --> D[Download BGG ranks CSV]
+  D --> V{Header valid?}
+  V -- no --> E[Fail]
+  V -- yes --> P[Parse rows]
+  P --> U[Batch upsert games, 50 per batch]
+  U --> L[resyncListings: copy updated game fields onto listings]
+  L --> Done([Log totals])
+```
+
+## 9. App routes
+
+```mermaid
+flowchart TD
+  H["/ Home"] --> BR["/browse"]
+  BR --> LD["/listings/:id"]
+  LD --> UP["/users/:id"]
+  LD -->|Message seller| IN["/inbox/:id"]
+  HDR[Header] --> IN0["/inbox"] --> IN
+  HDR --> AL["/add-listing"]
+  HDR --> SH["/shops"]
+  HDR -->|admins| AD["/admin/shops"]
+  X["anything else"] --> NF[NotFound]
+```
