@@ -31,6 +31,7 @@ The app does not call the Appwrite SDK directly. Data access goes through worksp
 | `/users/:id`           | User profile               |                                               |
 | `/shops`               | Pickup shops map and list  |                                               |
 | `/admin/shops`         | Manage shops               | Admins only; everyone else sees the 404 page. |
+| `/admin/ranks`         | Upload game ranks CSV      | Admins only; everyone else sees the 404 page. |
 
 ## Environment variables
 
