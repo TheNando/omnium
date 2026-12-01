@@ -180,6 +180,9 @@ export function Header() {
                       <li>
                         <a href="/admin/shops">Shops</a>
                       </li>
+                      <li>
+                        <a href="/admin/ranks">Game ranks</a>
+                      </li>
                     </ul>
                   </li>
                 ) : null}

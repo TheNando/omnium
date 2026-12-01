@@ -1,6 +1,8 @@
 /**
- * One-off catalog seed from a local ranks CSV (e.g. the legacy boardgames_ranks.csv),
- * for when BOARDGAMES_RANKS_CSV_URL is unavailable.
+ * Local fallback for loading the catalog from a ranks CSV (e.g. the legacy boardgames_ranks.csv):
+ * bootstraps an empty project or recovers when Functions are unavailable. The normal path is the
+ * admin upload at /admin/ranks. The whole file is validated before any write; this script does
+ * not record a `rankImports` row.
  *
  *   APPWRITE_ENDPOINT=... APPWRITE_PROJECT_ID=... APPWRITE_API_KEY=... vpx scripts/seed.ts <file.csv>
  *

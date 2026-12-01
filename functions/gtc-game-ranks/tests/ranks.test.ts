@@ -45,9 +45,15 @@ test("parses games", () => {
   ]);
 });
 
-test("rejects bad ids", () => {
-  expect(() => parseGameRanksCsv(`${RANKS_CSV_HEADER}\nabc,x,,,,,,0,,,,,,,,`)).toThrow(
-    "Invalid game ID",
+test("rejects bad ids with the line number", () => {
+  expect(() => parseGameRanksCsv(`${RANKS_CSV_HEADER}\n1,a,,,,,,0\nabc,x,,,,,,0,,,,,,,,`)).toThrow(
+    "Line 3: id must be a positive integer",
+  );
+});
+
+test("counts lines inside quoted fields", () => {
+  expect(() => parseGameRanksCsv(`${RANKS_CSV_HEADER}\n1,"a\nb",,,,,,0\n2,x,,,,,,2`)).toThrow(
+    "Line 4: is_expansion must be 0 or 1",
   );
 });
 

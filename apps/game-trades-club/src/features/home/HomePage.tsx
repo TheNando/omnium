@@ -29,7 +29,7 @@ export function HomePage() {
               <br />
               Want games?
               <br />
-              <span class="font-display-wonk italic text-primary">Let's trade.</span>
+              <span class="font-display-wonk italic text-primary">Join the club!</span>
             </h1>
 
             <p class="mt-6 max-w-xl text-lg text-base-content/75 leading-relaxed">

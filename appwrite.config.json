@@ -431,6 +431,42 @@
       ]
     },
     {
+      "$id": "rankImports",
+      "databaseId": "gtc",
+      "name": "rankImports",
+      "enabled": true,
+      "rowSecurity": false,
+      "$permissions": ["read(\"team:admins\")"],
+      "columns": [
+        { "key": "fileId", "type": "varchar", "size": 64, "required": true, "array": false },
+        { "key": "fileName", "type": "varchar", "size": 255, "required": true, "array": false },
+        { "key": "fileSize", "type": "integer", "required": true, "array": false, "min": 0 },
+        {
+          "key": "status",
+          "type": "string",
+          "format": "enum",
+          "elements": ["pending", "running", "succeeded", "failed"],
+          "required": true,
+          "array": false
+        },
+        { "key": "requestedBy", "type": "varchar", "size": 64, "required": true, "array": false },
+        { "key": "rowsTotal", "type": "integer", "required": false, "array": false },
+        { "key": "rowsUpserted", "type": "integer", "required": false, "array": false },
+        { "key": "listingsRefreshed", "type": "integer", "required": false, "array": false },
+        { "key": "error", "type": "varchar", "size": 2000, "required": false, "array": false },
+        { "key": "startedAt", "type": "datetime", "required": false, "array": false },
+        { "key": "finishedAt", "type": "datetime", "required": false, "array": false }
+      ],
+      "indexes": [
+        {
+          "key": "idx_created",
+          "type": "key",
+          "columns": ["$createdAt"],
+          "orders": ["desc"]
+        }
+      ]
+    },
+    {
       "$id": "listings",
       "databaseId": "gtc",
       "name": "listings",
@@ -928,15 +964,23 @@
       "$id": "gtc-game-ranks",
       "name": "gtc-game-ranks",
       "runtime": "node-22",
-      "execute": [],
+      "execute": ["team:admins"],
       "events": [],
-      "schedule": "0 4 * * 1",
+      "schedule": "",
       "timeout": 900,
       "enabled": true,
       "logging": true,
       "entrypoint": "main.mjs",
       "commands": "",
-      "scopes": ["databases.read", "tables.read", "rows.read", "rows.write"],
+      "scopes": [
+        "databases.read",
+        "tables.read",
+        "rows.read",
+        "rows.write",
+        "files.read",
+        "files.write",
+        "teams.read"
+      ],
       "path": "functions/gtc-game-ranks/dist"
     }
   ],
@@ -966,6 +1010,23 @@
       "encryption": false,
       "antivirus": false,
       "transformations": true
+    },
+    {
+      "$id": "gtc-ranks-uploads",
+      "name": "gtc-ranks-uploads",
+      "$permissions": [
+        "create(\"team:admins\")",
+        "read(\"team:admins\")",
+        "delete(\"team:admins\")"
+      ],
+      "fileSecurity": false,
+      "enabled": true,
+      "maximumFileSize": 52428800,
+      "allowedFileExtensions": ["csv"],
+      "compression": "none",
+      "encryption": true,
+      "antivirus": false,
+      "transformations": false
     }
   ],
   "teams": [

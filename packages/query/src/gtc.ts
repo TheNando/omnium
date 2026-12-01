@@ -1,10 +1,11 @@
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/preact-query";
 import { gtc } from "@omnium/appwrite";
 import {
   isConversationUnread,
   type GtcAction,
   type ListingFilters,
+  type RankImport,
   type ShopInput,
 } from "@omnium/schemas";
 
@@ -23,6 +24,11 @@ export const gtcKeys = {
   conversation: (id: string) => ["gtc", "conversations", id] as const,
   existingConversation: (otherId: string, listingId: string | null) =>
     ["gtc", "conversations", "existing", otherId, listingId] as const,
+  rankImports: {
+    all: ["gtc", "rankImports"] as const,
+    list: (limit: number) => ["gtc", "rankImports", "list", limit] as const,
+    detail: (id: string) => ["gtc", "rankImports", "detail", id] as const,
+  },
 };
 
 /** Thrown when the `gtc` Function refuses an action. `kind` is its error code. */
@@ -192,6 +198,77 @@ function useShopMutation<T>(fn: (input: T) => Promise<unknown>) {
 export const useCreateShop = () => useShopMutation((input: ShopInput) => gtc.createShop(input));
 export const useUpdateShop = () =>
   useShopMutation(({ id, input }: { id: string; input: ShopInput }) => gtc.updateShop(id, input));
+
+const RANK_IMPORT_POLL_MS = 2_000;
+const isActiveImport = (item: RankImport) => item.status === "pending" || item.status === "running";
+
+/** Recent rank imports; polls every 2 s while any of them is pending or running. */
+export const useRankImports = (limit = 20) =>
+  useQuery({
+    queryKey: gtcKeys.rankImports.list(limit),
+    queryFn: () => gtc.listRankImports(limit),
+    refetchInterval: (query) =>
+      query.state.data?.some(isActiveImport) ? RANK_IMPORT_POLL_MS : false,
+  });
+
+/**
+ * Tracks one rank import by id (the uploaded file id). Polls every 2 s while the row
+ * does not exist yet (the async Function has not run) or is pending/running, and
+ * refreshes the list once it settles. Pass `null` to disable.
+ */
+export function useRankImport(id: string | null) {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: gtcKeys.rankImports.detail(id ?? ""),
+    queryFn: () => gtc.getRankImport(id!),
+    enabled: id !== null,
+    refetchInterval: (q) => {
+      const data = q.state.data;
+      return data === undefined || data === null || isActiveImport(data)
+        ? RANK_IMPORT_POLL_MS
+        : false;
+    },
+  });
+  const status = query.data?.status;
+  const updatedAt = query.data?.$updatedAt;
+  useEffect(() => {
+    // Any observed change (row appeared, progress, settled) refreshes the list.
+    if (id === null || status === undefined) return;
+    void queryClient.invalidateQueries({ queryKey: [...gtcKeys.rankImports.all, "list"] });
+  }, [id, status, updatedAt, queryClient]);
+  return query;
+}
+
+/** Uploads a ranks CSV, then starts the import. `progress` is 0..1 while uploading. */
+export function useUploadRanksCsv() {
+  const queryClient = useQueryClient();
+  const [progress, setProgress] = useState<number | null>(null);
+  const mutation = useMutation({
+    mutationFn: async (file: File) => {
+      setProgress(0);
+      try {
+        const fileId = await gtc.uploadRanksCsv(file, ({ loaded, total }) =>
+          setProgress(total > 0 ? loaded / total : 1),
+        );
+        setProgress(1);
+        try {
+          await gtc.startRankImport(fileId);
+        } catch (error) {
+          // No import row exists, so nothing else would ever clean the file up.
+          await gtc.deleteRanksCsv(fileId).catch(() => undefined);
+          throw error;
+        }
+        return fileId;
+      } finally {
+        setProgress(null);
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: gtcKeys.rankImports.all });
+    },
+  });
+  return { ...mutation, progress };
+}
 
 export function useSignOut() {
   const queryClient = useQueryClient();

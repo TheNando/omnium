@@ -4,6 +4,10 @@ import {
   createListingInputSchema,
   gtcActionSchema,
   isConversationUnread,
+  RANKS_CSV_COLUMNS,
+  rankImportSchema,
+  ranksCsvHeaderSchema,
+  ranksCsvRowSchema,
   rankGameSearch,
   shopInputSchema,
   updateListingInputSchema,
@@ -86,4 +90,69 @@ test("game search ranks exact, then prefix", () => {
     "Catan Junior",
     "Star Catan",
   ]);
+});
+
+describe("rank imports", () => {
+  const row = {
+    $id: "f1",
+    $createdAt: "t",
+    $updatedAt: "t",
+    fileId: "f1",
+    fileName: "ranks.csv",
+    fileSize: 10,
+    status: "running",
+    requestedBy: "u1",
+    rowsTotal: null,
+    rowsUpserted: null,
+    listingsRefreshed: null,
+    error: null,
+    startedAt: "t",
+    finishedAt: null,
+  };
+  test("parses an import row", () => {
+    expect(rankImportSchema.parse(row).status).toBe("running");
+    expect(rankImportSchema.safeParse({ ...row, status: "done" }).success).toBe(false);
+  });
+
+  test("header must match the export exactly", () => {
+    expect(ranksCsvHeaderSchema.safeParse([...RANKS_CSV_COLUMNS]).success).toBe(true);
+    expect(ranksCsvHeaderSchema.safeParse(["id", "name"]).success).toBe(false);
+    const swapped = [...RANKS_CSV_COLUMNS];
+    [swapped[0], swapped[1]] = [swapped[1], swapped[0]];
+    expect(ranksCsvHeaderSchema.safeParse(swapped).success).toBe(false);
+  });
+
+  const csvRow = {
+    id: "0042",
+    name: " Catan ",
+    yearpublished: "1995",
+    average: "7.1",
+    bayesaverage: "",
+    is_expansion: "0",
+  };
+  test("parses a valid row", () => {
+    expect(ranksCsvRowSchema.parse(csvRow)).toEqual({
+      id: "42",
+      name: "Catan",
+      yearpublished: 1995,
+      average: 7.1,
+      bayesaverage: null,
+      is_expansion: "0",
+    });
+  });
+
+  test.each([
+    ["id", "abc", "id must be a positive integer"],
+    ["id", "0", "id must be a positive integer"],
+    ["id", "99999999999999999999", "id must be a positive integer"],
+    ["name", "  ", "name is required"],
+    ["yearpublished", "x", "yearpublished must be a number"],
+    ["average", "x", "average must be a number"],
+    ["bayesaverage", "x", "bayesaverage must be a number"],
+    ["is_expansion", "2", "is_expansion must be 0 or 1"],
+  ])("rejects invalid %s %j", (field, value, message) => {
+    const result = ranksCsvRowSchema.safeParse({ ...csvRow, [field]: value });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe(message);
+  });
 });

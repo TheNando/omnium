@@ -14,8 +14,17 @@ export const GTC_TABLES = {
   conversations: "conversations",
   messages: "messages",
   meta: "meta",
+  rankImports: "rankImports",
 } as const;
-export const GTC_BUCKETS = { listingImages: "listing-images", gameImages: "game-images" } as const;
+export const GTC_BUCKETS = {
+  listingImages: "listing-images",
+  gameImages: "game-images",
+  ranksUploads: "gtc-ranks-uploads",
+} as const;
+export const GTC_RANKS_FUNCTION_ID = "gtc-game-ranks";
+export const MAX_RANKS_CSV_BYTES = 50 * 1024 * 1024;
+/** An import still `running` after this long is treated as stalled. */
+export const RANK_IMPORT_STALE_MS = 15 * 60 * 1000;
 /** Row id in the `meta` table that caches catalog filter options. */
 export const FILTER_OPTIONS_ROW_ID = "filterOptions";
 /** `pairKey` placeholder for conversations that are not about a listing. */
@@ -424,6 +433,92 @@ export const gtcActionResultSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(false), error: gtcErrorCodeSchema, message: z.string() }),
 ]);
 export type GtcActionResult = z.infer<typeof gtcActionResultSchema>;
+
+// ---------------------------------------------------------------- rank imports
+
+export const RANK_IMPORT_STATUS_VALUES = ["pending", "running", "succeeded", "failed"] as const;
+export const rankImportStatusSchema = z.enum(RANK_IMPORT_STATUS_VALUES);
+export type RankImportStatus = z.infer<typeof rankImportStatusSchema>;
+
+export const rankImportSchema = z.object({
+  ...rowBase,
+  fileId: z.string(),
+  fileName: z.string(),
+  fileSize: z.number().int(),
+  status: rankImportStatusSchema,
+  requestedBy: z.string(),
+  rowsTotal: nInt,
+  rowsUpserted: nInt,
+  listingsRefreshed: nInt,
+  error: nStr,
+  startedAt: nStr,
+  finishedAt: nStr,
+});
+export type RankImport = z.infer<typeof rankImportSchema>;
+
+/** Body of an execution of the `gtc-game-ranks` Function. */
+export const rankImportRequestSchema = z.object({ fileId: idSchema });
+export type RankImportRequest = z.infer<typeof rankImportRequestSchema>;
+
+/** Ordered columns required by the BoardGameGeek ranks CSV export. */
+export const RANKS_CSV_COLUMNS = [
+  "id",
+  "name",
+  "yearpublished",
+  "rank",
+  "bayesaverage",
+  "average",
+  "usersrated",
+  "is_expansion",
+  "abstracts_rank",
+  "cgs_rank",
+  "childrensgames_rank",
+  "familygames_rank",
+  "partygames_rank",
+  "strategygames_rank",
+  "thematic_rank",
+  "wargames_rank",
+] as const;
+export type RanksCsvColumn = (typeof RANKS_CSV_COLUMNS)[number];
+
+export const ranksCsvHeaderSchema = z.tuple(
+  RANKS_CSV_COLUMNS.map((column) => z.literal(column)) as unknown as [
+    z.ZodLiteral<RanksCsvColumn>,
+    ...z.ZodLiteral<RanksCsvColumn>[],
+  ],
+  { error: "header does not match the expected BoardGameGeek export format" },
+);
+
+const nullableNumeric = (field: string) =>
+  z.string().transform((value, context) => {
+    const trimmed = value.trim();
+    if (trimmed === "") return null;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      context.addIssue({ code: "custom", message: `${field} must be a number` });
+      return z.NEVER;
+    }
+    return parsed;
+  });
+
+/** One data row of the ranks CSV, keyed by column. Unused rank columns are not validated. */
+export const ranksCsvRowSchema = z.object({
+  id: z
+    .string()
+    .regex(/^\d+$/, "id must be a positive integer")
+    .refine((id) => Number.isSafeInteger(Number(id)) && Number(id) > 0, {
+      message: "id must be a positive integer",
+    })
+    .transform((id) => String(Number(id))),
+  name: z.string().trim().min(1, "name is required"),
+  yearpublished: nullableNumeric("yearpublished").transform((value) =>
+    value === null ? null : Math.trunc(value),
+  ),
+  average: nullableNumeric("average"),
+  bayesaverage: nullableNumeric("bayesaverage"),
+  is_expansion: z.enum(["0", "1"], { error: "is_expansion must be 0 or 1" }),
+});
+export type RanksCsvRow = z.output<typeof ranksCsvRowSchema>;
 
 /** The `meta` table holds JSON text, e.g. the cached filter options row. */
 export const metaSchema = z.object({ ...rowBase, data: z.string() });

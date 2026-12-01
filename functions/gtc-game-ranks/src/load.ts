@@ -1,4 +1,7 @@
-import { Query, type TablesDB } from "node-appwrite";
+import { Query } from "node-appwrite";
+import type { RunDeps } from "./run.ts";
+
+type RunDb = RunDeps["db"];
 import { GTC_DATABASE_ID, GTC_TABLES, gameSchema, listingSchema } from "@omnium/schemas";
 import { BATCH_SIZE, parseGameRanksCsv, type RankedGame } from "./ranks.ts";
 
@@ -18,13 +21,13 @@ export function toGameRow(game: RankedGame): Record<string, unknown> {
   return row;
 }
 
-/** Upserts every game in batches of 50, a few batches at a time. */
+/** Upserts every game (CSV text is validated first) in batches of 50, a few batches at a time. */
 export async function loadGameRanks(
-  db: TablesDB,
-  csvText: string,
+  db: Pick<RunDb, "upsertRows">,
+  input: string | RankedGame[],
   log: (message: string) => void,
 ): Promise<number> {
-  const games = parseGameRanksCsv(csvText);
+  const games = typeof input === "string" ? parseGameRanksCsv(input) : input;
   const batches: RankedGame[][] = [];
   for (let start = 0; start < games.length; start += BATCH_SIZE) {
     batches.push(games.slice(start, start + BATCH_SIZE));
@@ -49,7 +52,9 @@ export async function loadGameRanks(
 }
 
 /** Re-copies refreshed game fields onto listings, which hold denormalized copies. */
-export async function resyncListings(db: TablesDB): Promise<number> {
+export async function resyncListings(
+  db: Pick<RunDb, "listRows" | "getRow" | "updateRow">,
+): Promise<number> {
   let updated = 0;
   let cursor: string | undefined;
   const games = new Map<string, ReturnType<typeof gameSchema.parse> | null>();

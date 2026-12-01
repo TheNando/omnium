@@ -6,6 +6,7 @@ import { QueryClientProvider, createQueryClient } from "@omnium/query";
 import { Header } from "./components/Header";
 import { AddListingPage } from "./features/listings/AddListingPage";
 import { AdminPage } from "./features/admin/AdminPage";
+import { RankImportsPage } from "./features/admin/RankImportsPage";
 import { BrowsePage } from "./features/browse/BrowsePage";
 import { HomePage } from "./features/home/HomePage";
 import { InboxPage } from "./features/inbox/InboxPage";
@@ -37,6 +38,7 @@ export function App() {
           <Route path="/add-listing" component={AddListingPage} />
           <Route path="/shops" component={ShopsPage} />
           <Route path="/admin/shops" component={AdminPage} />
+          <Route path="/admin/ranks" component={RankImportsPage} />
           <Route default component={NotFoundPage} />
         </Router>
       </main>

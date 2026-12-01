@@ -17,13 +17,13 @@ flowchart LR
     Auth[Auth<br/>Google OAuth2]
     Teams[Team: admins]
     DB[(TablesDB: gtc)]
-    ST[(Storage<br/>listing-images<br/>game-images)]
+    ST[(Storage<br/>listing-images<br/>game-images<br/>gtc-ranks-uploads)]
     RT[Realtime]
     FN["Function: gtc<br/>(trusted writes)"]
-    RANKS["Function: gtc-game-ranks<br/>(weekly cron)"]
+    RANKS["Function: gtc-game-ranks<br/>(admin CSV upload)"]
   end
 
-  BGG[(BoardGameGeek<br/>API + ranks CSV)]
+  BGG[(BoardGameGeek<br/>API)]
 
   AW -- sign in / session --> Auth
   AW -- reads --> DB
@@ -34,7 +34,9 @@ flowchart LR
   FN --> DB
   FN --> ST
   FN -- enrich games --> BGG
-  RANKS -- download CSV --> BGG
+  AW -- admin: upload CSV, execute {fileId} --> RANKS
+  RANKS -- read + delete CSV --> ST
+  RANKS -- check membership --> Teams
   RANKS -- upsert games, resync listings --> DB
   DB -.events.-> RT
   Teams -.permissions.-> DB
@@ -182,18 +184,24 @@ stateDiagram-v2
   end note
 ```
 
-## 8. Weekly game catalog refresh
+## 8. Game catalog refresh (admin CSV upload)
 
 ```mermaid
 flowchart LR
-  Cron([Weekly cron]) --> R[gtc-game-ranks]
-  R --> D[Download BGG ranks CSV]
-  D --> V{Header valid?}
-  V -- no --> E[Fail]
-  V -- yes --> P[Parse rows]
-  P --> U[Batch upsert games, 50 per batch]
+  Admin(["Admin at /admin/ranks"]) --> UP[Upload CSV to gtc-ranks-uploads]
+  UP --> X["execute gtc-game-ranks {fileId} (async)"]
+  X --> A{Caller in team admins?}
+  A -- no --> F403[403, nothing written]
+  A -- yes --> J[rankImports row: pending → running]
+  J --> D[Download file from Storage]
+  D --> V{"Header and every row valid (Zod)?"}
+  V -- no --> E[failed + line-numbered errors]
+  V -- yes --> U[Batch upsert games, 50 per batch]
   U --> L[resyncListings: copy updated game fields onto listings]
-  L --> Done([Log totals])
+  L --> S[succeeded + counts]
+  E --> DEL[Delete uploaded file]
+  S --> DEL
+  J -. polled every 2 s .-> Admin
 ```
 
 ## 9. App routes
@@ -208,5 +216,6 @@ flowchart TD
   HDR --> AL["/add-listing"]
   HDR --> SH["/shops"]
   HDR -->|admins| AD["/admin/shops"]
+  HDR -->|admins| AR["/admin/ranks"]
   X["anything else"] --> NF[NotFound]
 ```

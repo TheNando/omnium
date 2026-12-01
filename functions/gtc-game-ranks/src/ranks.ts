@@ -1,26 +1,16 @@
 /** Parsing for the BoardGameGeek ranks CSV export. Port of the legacy scripts/gameRanks.ts. */
+import {
+  RANKS_CSV_COLUMNS,
+  ranksCsvHeaderSchema,
+  ranksCsvRowSchema,
+  type RanksCsvColumn,
+} from "@omnium/schemas";
 
-/** Ordered columns required by the BoardGameGeek ranks CSV export. */
-export const RANKS_CSV_COLUMNS = [
-  "id",
-  "name",
-  "yearpublished",
-  "rank",
-  "bayesaverage",
-  "average",
-  "usersrated",
-  "is_expansion",
-  "abstracts_rank",
-  "cgs_rank",
-  "childrensgames_rank",
-  "familygames_rank",
-  "partygames_rank",
-  "strategygames_rank",
-  "thematic_rank",
-  "wargames_rank",
-] as const;
+export { RANKS_CSV_COLUMNS };
 export const RANKS_CSV_HEADER = RANKS_CSV_COLUMNS.join(",");
 export const BATCH_SIZE = 50;
+/** How many row errors a failed validation reports. */
+export const MAX_REPORTED_ERRORS = 5;
 
 export type RankedGame = {
   id: string;
@@ -31,28 +21,26 @@ export type RankedGame = {
   adjustedRating: number | null;
 };
 
-export function validateRanksCsvHeader(csvText: string): void {
-  const firstLine = csvText
-    .split(/\r?\n/, 1)[0]
-    ?.replace(/^\uFEFF/, "")
-    .trimEnd();
-  if (firstLine !== RANKS_CSV_HEADER) {
-    throw new Error("Ranks CSV header does not match the expected BoardGameGeek export format.");
+/** Thrown when the CSV does not validate; the message lists the first few errors with line numbers. */
+export class RanksCsvError extends Error {
+  readonly errors: string[];
+  constructor(errors: string[]) {
+    super(errors.join("\n"));
+    this.errors = errors;
+    this.name = "RanksCsvError";
   }
 }
 
-export function parseRating(value: string | undefined): number | null {
-  if (!value) return null;
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
+export type CsvRecord = { line: number; cells: string[] };
 
-/** RFC 4180 CSV: quoted fields may contain commas, newlines and doubled quotes. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
+/** RFC 4180 CSV records with the 1-based line each record starts on. */
+export function parseCsvRecords(text: string): CsvRecord[] {
+  const records: CsvRecord[] = [];
   let row: string[] = [];
   let field = "";
   let quoted = false;
+  let line = 1;
+  let rowLine = 1;
   for (let index = 0; index < text.length; index++) {
     const char = text[index]!;
     if (quoted) {
@@ -60,7 +48,10 @@ export function parseCsv(text: string): string[][] {
         field += '"';
         index++;
       } else if (char === '"') quoted = false;
-      else field += char;
+      else {
+        if (char === "\n") line++;
+        field += char;
+      }
     } else if (char === '"') quoted = true;
     else if (char === ",") {
       row.push(field);
@@ -68,38 +59,70 @@ export function parseCsv(text: string): string[][] {
     } else if (char === "\n" || char === "\r") {
       if (char === "\r" && text[index + 1] === "\n") index++;
       row.push(field);
-      rows.push(row);
+      records.push({ line: rowLine, cells: row });
       row = [];
       field = "";
+      line++;
+      rowLine = line;
     } else field += char;
   }
   if (field !== "" || row.length > 0) {
     row.push(field);
-    rows.push(row);
+    records.push({ line: rowLine, cells: row });
   }
-  return rows;
+  return records;
 }
 
+/** RFC 4180 CSV: quoted fields may contain commas, newlines and doubled quotes. */
+export function parseCsv(text: string): string[][] {
+  return parseCsvRecords(text).map((record) => record.cells);
+}
+
+export function validateRanksCsvHeader(csvText: string): void {
+  const firstLine =
+    csvText
+      .split(/\r?\n/, 1)[0]
+      ?.replace(/^\uFEFF/, "")
+      .trimEnd() ?? "";
+  if (!ranksCsvHeaderSchema.safeParse(firstLine.split(",")).success) {
+    throw new RanksCsvError([
+      "Line 1: header does not match the expected BoardGameGeek export format.",
+    ]);
+  }
+}
+
+/** Validates the whole file before returning any game; throws RanksCsvError on the first errors. */
 export function parseGameRanksCsv(csvText: string): RankedGame[] {
   validateRanksCsvHeader(csvText);
-  return parseCsv(csvText)
-    .slice(1)
-    .filter((cells) => cells.some((cell) => cell !== ""))
-    .map((cells) => {
-      const get = (column: (typeof RANKS_CSV_COLUMNS)[number]) =>
-        cells[RANKS_CSV_COLUMNS.indexOf(column)] ?? "";
-      const id = get("id");
-      if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) {
-        throw new Error(`Invalid game ID: ${id}`);
-      }
-      const year = get("yearpublished") ? Number.parseInt(get("yearpublished"), 10) : null;
-      return {
-        id: String(Number(id)),
-        name: get("name").trim(),
-        year: Number.isFinite(year) ? year : null,
-        isExpansion: get("is_expansion") === "1",
-        rating: parseRating(get("average")),
-        adjustedRating: parseRating(get("bayesaverage")),
-      };
+  const errors: string[] = [];
+  const games: RankedGame[] = [];
+  for (const { line, cells } of parseCsvRecords(csvText.replace(/^\uFEFF/, "")).slice(1)) {
+    if (!cells.some((cell) => cell !== "")) continue;
+    const get = (column: RanksCsvColumn) => cells[RANKS_CSV_COLUMNS.indexOf(column)] ?? "";
+    const result = ranksCsvRowSchema.safeParse({
+      id: get("id"),
+      name: get("name"),
+      yearpublished: get("yearpublished"),
+      average: get("average"),
+      bayesaverage: get("bayesaverage"),
+      is_expansion: get("is_expansion"),
     });
+    if (!result.success) {
+      if (errors.length < MAX_REPORTED_ERRORS) {
+        errors.push(`Line ${line}: ${result.error.issues[0]?.message ?? "invalid row"}`);
+      }
+      continue;
+    }
+    const row = result.data;
+    games.push({
+      id: row.id,
+      name: row.name,
+      year: row.yearpublished,
+      isExpansion: row.is_expansion === "1",
+      rating: row.average,
+      adjustedRating: row.bayesaverage,
+    });
+  }
+  if (errors.length > 0) throw new RanksCsvError(errors);
+  return games;
 }

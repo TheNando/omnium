@@ -16,7 +16,11 @@ import {
   GTC_BUCKETS,
   GTC_DATABASE_ID,
   GTC_FUNCTION_ID,
+  GTC_RANKS_FUNCTION_ID,
   GTC_TABLES,
+  rankImportSchema,
+  type RankImport,
+  type RankImportRequest,
   conversationPairKey,
   conversationSchema,
   filterOptionsSchema,
@@ -355,6 +359,55 @@ export async function updateShop(shopId: string, input: ShopInput): Promise<Shop
     }),
   );
 }
+
+// ---------------------------------------------------------------- rank imports (admins)
+
+export type UploadProgress = { loaded: number; total: number };
+
+/** Uploads a ranks CSV (chunked for large files) and returns the file id. */
+export async function uploadRanksCsv(
+  file: File,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<string> {
+  const created = await appwrite().storage.createFile({
+    bucketId: GTC_BUCKETS.ranksUploads,
+    fileId: ID.unique(),
+    file,
+    onProgress: onProgress
+      ? (progress) =>
+          onProgress({
+            loaded: Math.min(progress.sizeUploaded, file.size),
+            total: file.size,
+          })
+      : undefined,
+  });
+  return created.$id;
+}
+
+/** Deletes an uploaded ranks CSV, e.g. when its import could not be started. */
+export async function deleteRanksCsv(fileId: string): Promise<void> {
+  await appwrite().storage.deleteFile({ bucketId: GTC_BUCKETS.ranksUploads, fileId });
+}
+
+/** Starts the import asynchronously. Track it with `getRankImport(fileId)`. */
+export async function startRankImport(fileId: string): Promise<void> {
+  await appwrite().functions.createExecution({
+    functionId: GTC_RANKS_FUNCTION_ID,
+    body: JSON.stringify({ fileId } satisfies RankImportRequest),
+    async: true,
+    method: ExecutionMethod.POST,
+  });
+}
+
+export const listRankImports = (limit = 20): Promise<RankImport[]> =>
+  listRows(
+    GTC_TABLES.rankImports,
+    [Query.orderDesc("$createdAt"), Query.limit(limit)],
+    rankImportSchema,
+  );
+
+export const getRankImport = (id: string): Promise<RankImport | null> =>
+  getRow(GTC_TABLES.rankImports, id, rankImportSchema);
 
 // ---------------------------------------------------------------- conversations
 

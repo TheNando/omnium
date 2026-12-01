@@ -49,23 +49,22 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is gitignored.
 
 Set these on the deployed functions (Console, or `appwrite functions create-variable` / `update-variable`). They are not read from any local file.
 
-| Function         | Variable                   | Required          | Purpose                                                                                                                                                                                                                                                             |
-| ---------------- | -------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gtc`            | `GTC_API_ENDPOINT`         | yes (self-hosted) | API address as seen from inside the function container, e.g. `http://192.168.1.200:3000/v1`. The endpoint Appwrite injects (`APPWRITE_FUNCTION_API_ENDPOINT`) was unreachable on the dev setup, so this override is needed there. Falls back to the injected value. |
-| `gtc`            | `BGG_API_TOKEN`            | optional          | BoardGameGeek API token, sent as `Authorization: Bearer …` when enriching games. Without it BGG lookups fail, but listing creation still succeeds.                                                                                                                  |
-| `gtc-game-ranks` | `GTC_API_ENDPOINT`         | yes (self-hosted) | Same as above, for the weekly ranks job.                                                                                                                                                                                                                            |
-| `gtc-game-ranks` | `BOARDGAMES_RANKS_CSV_URL` | yes               | URL of the BoardGameGeek ranks CSV the weekly job downloads. The job fails without it.                                                                                                                                                                              |
+| Function         | Variable           | Required          | Purpose                                                                                                                                                                                                                                                             |
+| ---------------- | ------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gtc`            | `GTC_API_ENDPOINT` | yes (self-hosted) | API address as seen from inside the function container, e.g. `http://192.168.1.200:3000/v1`. The endpoint Appwrite injects (`APPWRITE_FUNCTION_API_ENDPOINT`) was unreachable on the dev setup, so this override is needed there. Falls back to the injected value. |
+| `gtc`            | `BGG_API_TOKEN`    | optional          | BoardGameGeek API token, sent as `Authorization: Bearer …` when enriching games. Without it BGG lookups fail, but listing creation still succeeds.                                                                                                                  |
+| `gtc-game-ranks` | `GTC_API_ENDPOINT` | yes (self-hosted) | Same as above, for the ranks import.                                                                                                                                                                                                                                |
 
 The functions also read `APPWRITE_FUNCTION_PROJECT_ID` and `APPWRITE_FUNCTION_API_ENDPOINT`; Appwrite injects these automatically.
 
 Function scopes are declared in `appwrite.config.json`:
 
 - `gtc`: `databases.read`, `tables.read`, `rows.read`, `rows.write`, `files.read`, `files.write`, `buckets.read`, `users.read`, `teams.read`
-- `gtc-game-ranks`: `databases.read`, `tables.read`, `rows.read`, `rows.write`
+- `gtc-game-ranks`: `databases.read`, `tables.read`, `rows.read`, `rows.write`, `files.read`, `files.write`, `teams.read`
 
 ### Local scripts
 
-`functions/gtc-game-ranks/scripts/seed.ts` loads games from a local CSV when `BOARDGAMES_RANKS_CSV_URL` is unavailable. Run it from the repo root and pass credentials through the environment:
+The normal way to load or refresh the game catalog is the admin page `/admin/ranks`. `functions/gtc-game-ranks/scripts/seed.ts` is a local fallback that loads games from a CSV, for bootstrapping an empty project or when Functions are unavailable. It validates the whole file before writing and does not record an import row. Run it from the repo root and pass credentials through the environment:
 
 | Variable              | Purpose                                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -82,22 +81,24 @@ APPWRITE_ENDPOINT=… APPWRITE_PROJECT_ID=… APPWRITE_API_KEY=… \
 
 All resources are defined in the root `appwrite.config.json` and deployed with `appwrite push`. The file is shared with other apps in the monorepo (for example the `rooms` database and the `rooms` and `rooms-cleanup` functions), so only push the resources named below.
 
-- **Database** `gtc` with tables `profiles`, `games`, `taxonomy`, `shops`, `listings`, `listingImages`, `conversations`, `messages`, `meta`.
+- **Database** `gtc` with tables `profiles`, `games`, `taxonomy`, `shops`, `listings`, `listingImages`, `conversations`, `messages`, `meta`, `rankImports`.
+  - `rankImports` tracks ranks CSV imports (one row per uploaded file, status `pending` → `running` → `succeeded`/`failed`, counts and error). Readable by `team:admins`; only the `gtc-game-ranks` function writes it.
   - `meta` is a key-value table; it currently holds a single row with the cached filter options (categories and mechanics present in listings) as JSON in its `data` column.
 - **Buckets**:
   - `listing-images`: user-uploaded listing photos (jpg/jpeg/png/webp, 10 MB, file security on).
   - `game-images`: game cover images mirrored from BoardGameGeek by the `gtc` function (jpg/jpeg/png/webp/gif, 10 MB, file security off).
-- **Team** `admins`: membership grants admin rights (shop management). Manage members in the Console.
+  - `gtc-ranks-uploads`: BoardGameGeek ranks CSVs uploaded by admins (csv, 50 MB, encrypted, create/read `team:admins`). Each file is deleted once its import finishes.
+- **Team** `admins`: membership grants admin rights (shop management, ranks imports). Manage members in the Console.
 - **Site** `game-trades-club`: static Vite build, SPA fallback to `index.html`, served from `apps/game-trades-club/dist`.
 - **Functions**:
   - `gtc` (execute: `users`): the single write path for the app. Actions: `ensureProfile`, `createListing`, `updateListing`, `deleteListing`, `addListingImage`, `startConversation`, `sendMessage`, `markRead`, `deleteShop`. Enriches games from BoardGameGeek when listings are created.
-  - `gtc-game-ranks` (cron `0 4 * * 1`, weekly): downloads the BoardGameGeek ranks CSV, upserts every game, then refreshes the game data copied onto listings.
+  - `gtc-game-ranks` (execute: `team:admins`, no schedule): executed asynchronously from `/admin/ranks` with `{ fileId }` of a CSV in `gtc-ranks-uploads`. Checks admin membership, validates the whole file, upserts every game, refreshes the game data copied onto listings, records progress in `rankImports`, then deletes the file.
 
 ### Manual steps in the Appwrite Console
 
 1. **Google OAuth**: Auth → Settings → Google. Enter the client ID and secret from Google Cloud Console. Sign-in will not work until this is set.
 2. **Platforms**: add a Web platform for every hostname the frontend is served from (e.g. `localhost`, the LAN address, and the production domain). OAuth redirects and the SDK are rejected from unregistered hosts.
-3. **Admins**: add users to the `admins` team.
+3. **Admins**: add users to the `admins` team. Admins load the game catalog by uploading the BoardGameGeek ranks CSV at `/admin/ranks`.
 4. **Function variables**: set the variables in the table above on `gtc` and `gtc-game-ranks`, then redeploy them so they take effect.
 
 ## Development
