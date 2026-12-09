@@ -1,6 +1,147 @@
 {
   "projectId": "6ae7a0810019ddca5a94",
   "endpoint": "http://192.168.1.200:3000/v1",
+  "functions": [
+    {
+      "$id": "rooms",
+      "name": "rooms",
+      "runtime": "node-22",
+      "path": "functions/rooms/dist",
+      "entrypoint": "main.mjs",
+      "execute": ["users"],
+      "enabled": true,
+      "logging": true,
+      "events": [],
+      "schedule": "",
+      "interval": 0,
+      "timeout": 15,
+      "commands": "",
+      "scopes": ["databases.read", "tables.read", "rows.read", "rows.write"],
+      "installationId": "",
+      "providerRepositoryId": "",
+      "providerBranch": "",
+      "providerSilentMode": false,
+      "providerRootDirectory": "",
+      "providerBranches": [],
+      "providerPaths": [],
+      "buildSpecification": "s-8vcpu-8gb",
+      "runtimeSpecification": "s-8vcpu-8gb",
+      "deploymentRetention": 0
+    },
+    {
+      "$id": "rooms-cleanup",
+      "name": "rooms-cleanup",
+      "runtime": "node-22",
+      "path": "functions/rooms-cleanup/dist",
+      "entrypoint": "main.mjs",
+      "execute": [],
+      "enabled": true,
+      "logging": true,
+      "events": [],
+      "schedule": "0 * * * *",
+      "interval": 0,
+      "timeout": 60,
+      "commands": "",
+      "scopes": ["databases.read", "tables.read", "rows.read", "rows.write"],
+      "installationId": "",
+      "providerRepositoryId": "",
+      "providerBranch": "",
+      "providerSilentMode": false,
+      "providerRootDirectory": "",
+      "providerBranches": [],
+      "providerPaths": [],
+      "buildSpecification": "s-8vcpu-8gb",
+      "runtimeSpecification": "s-8vcpu-8gb",
+      "deploymentRetention": 0
+    },
+    {
+      "$id": "gtc",
+      "name": "gtc",
+      "runtime": "node-22",
+      "path": "functions/gtc/dist",
+      "entrypoint": "main.mjs",
+      "execute": ["users"],
+      "enabled": true,
+      "logging": true,
+      "events": [],
+      "schedule": "",
+      "interval": 0,
+      "timeout": 30,
+      "commands": "",
+      "scopes": [
+        "databases.read",
+        "tables.read",
+        "rows.read",
+        "rows.write",
+        "files.read",
+        "files.write",
+        "buckets.read",
+        "users.read",
+        "teams.read"
+      ],
+      "installationId": "",
+      "providerRepositoryId": "",
+      "providerBranch": "",
+      "providerSilentMode": false,
+      "providerRootDirectory": "",
+      "providerBranches": [],
+      "providerPaths": [],
+      "buildSpecification": "s-8vcpu-8gb",
+      "runtimeSpecification": "s-8vcpu-8gb",
+      "deploymentRetention": 0
+    },
+    {
+      "$id": "gtc-game-ranks",
+      "name": "gtc-game-ranks",
+      "runtime": "node-22",
+      "path": "functions/gtc-game-ranks/dist",
+      "entrypoint": "main.mjs",
+      "execute": ["team:admins"],
+      "enabled": true,
+      "logging": true,
+      "events": [],
+      "schedule": "",
+      "interval": 0,
+      "timeout": 900,
+      "commands": "",
+      "scopes": [
+        "databases.read",
+        "tables.read",
+        "rows.read",
+        "rows.write",
+        "files.read",
+        "files.write",
+        "teams.read"
+      ],
+      "installationId": "",
+      "providerRepositoryId": "",
+      "providerBranch": "",
+      "providerSilentMode": false,
+      "providerRootDirectory": "",
+      "providerBranches": [],
+      "providerPaths": [],
+      "buildSpecification": "s-8vcpu-8gb",
+      "runtimeSpecification": "s-8vcpu-8gb",
+      "deploymentRetention": 0
+    }
+  ],
+  "sites": [
+    {
+      "$id": "game-trades-club",
+      "name": "game-trades-club",
+      "framework": "vite",
+      "adapter": "static",
+      "buildRuntime": "node-22",
+      "installCommand": "echo none",
+      "buildCommand": "echo prebuilt by vp build",
+      "outputDirectory": "./",
+      "fallbackFile": "index.html",
+      "enabled": true,
+      "logging": true,
+      "timeout": 30,
+      "path": "apps/game-trades-club/dist"
+    }
+  ],
   "tablesDB": [
     {
       "$id": "rooms",
@@ -438,9 +579,27 @@
       "rowSecurity": false,
       "$permissions": ["read(\"team:admins\")"],
       "columns": [
-        { "key": "fileId", "type": "varchar", "size": 64, "required": true, "array": false },
-        { "key": "fileName", "type": "varchar", "size": 255, "required": true, "array": false },
-        { "key": "fileSize", "type": "integer", "required": true, "array": false, "min": 0 },
+        {
+          "key": "fileId",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "fileName",
+          "type": "varchar",
+          "size": 255,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "fileSize",
+          "type": "integer",
+          "required": true,
+          "array": false,
+          "min": 0
+        },
         {
           "key": "status",
           "type": "string",
@@ -449,13 +608,50 @@
           "required": true,
           "array": false
         },
-        { "key": "requestedBy", "type": "varchar", "size": 64, "required": true, "array": false },
-        { "key": "rowsTotal", "type": "integer", "required": false, "array": false },
-        { "key": "rowsUpserted", "type": "integer", "required": false, "array": false },
-        { "key": "listingsRefreshed", "type": "integer", "required": false, "array": false },
-        { "key": "error", "type": "varchar", "size": 2000, "required": false, "array": false },
-        { "key": "startedAt", "type": "datetime", "required": false, "array": false },
-        { "key": "finishedAt", "type": "datetime", "required": false, "array": false }
+        {
+          "key": "requestedBy",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "rowsTotal",
+          "type": "integer",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "rowsUpserted",
+          "type": "integer",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "listingsRefreshed",
+          "type": "integer",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "error",
+          "type": "varchar",
+          "size": 2000,
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "startedAt",
+          "type": "datetime",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "finishedAt",
+          "type": "datetime",
+          "required": false,
+          "array": false
+        }
       ],
       "indexes": [
         {
@@ -904,86 +1100,6 @@
       "indexes": []
     }
   ],
-  "functions": [
-    {
-      "$id": "rooms",
-      "name": "rooms",
-      "runtime": "node-22",
-      "execute": ["users"],
-      "events": [],
-      "schedule": "",
-      "timeout": 15,
-      "enabled": true,
-      "logging": true,
-      "entrypoint": "main.mjs",
-      "commands": "",
-      "scopes": ["databases.read", "tables.read", "rows.read", "rows.write"],
-      "path": "functions/rooms/dist"
-    },
-    {
-      "$id": "rooms-cleanup",
-      "name": "rooms-cleanup",
-      "runtime": "node-22",
-      "execute": [],
-      "events": [],
-      "schedule": "0 * * * *",
-      "timeout": 60,
-      "enabled": true,
-      "logging": true,
-      "entrypoint": "main.mjs",
-      "commands": "",
-      "scopes": ["databases.read", "tables.read", "rows.read", "rows.write"],
-      "path": "functions/rooms-cleanup/dist"
-    },
-    {
-      "$id": "gtc",
-      "name": "gtc",
-      "runtime": "node-22",
-      "execute": ["users"],
-      "events": [],
-      "schedule": "",
-      "timeout": 30,
-      "enabled": true,
-      "logging": true,
-      "entrypoint": "main.mjs",
-      "commands": "",
-      "scopes": [
-        "databases.read",
-        "tables.read",
-        "rows.read",
-        "rows.write",
-        "files.read",
-        "files.write",
-        "buckets.read",
-        "users.read",
-        "teams.read"
-      ],
-      "path": "functions/gtc/dist"
-    },
-    {
-      "$id": "gtc-game-ranks",
-      "name": "gtc-game-ranks",
-      "runtime": "node-22",
-      "execute": ["team:admins"],
-      "events": [],
-      "schedule": "",
-      "timeout": 900,
-      "enabled": true,
-      "logging": true,
-      "entrypoint": "main.mjs",
-      "commands": "",
-      "scopes": [
-        "databases.read",
-        "tables.read",
-        "rows.read",
-        "rows.write",
-        "files.read",
-        "files.write",
-        "teams.read"
-      ],
-      "path": "functions/gtc-game-ranks/dist"
-    }
-  ],
   "buckets": [
     {
       "$id": "listing-images",
@@ -1021,7 +1137,7 @@
       ],
       "fileSecurity": false,
       "enabled": true,
-      "maximumFileSize": 52428800,
+      "maximumFileSize": 30000000,
       "allowedFileExtensions": ["csv"],
       "compression": "none",
       "encryption": true,
@@ -1033,23 +1149,6 @@
     {
       "$id": "admins",
       "name": "admins"
-    }
-  ],
-  "sites": [
-    {
-      "$id": "game-trades-club",
-      "name": "game-trades-club",
-      "framework": "vite",
-      "adapter": "static",
-      "buildRuntime": "node-22",
-      "installCommand": "echo none",
-      "buildCommand": "echo prebuilt by vp build",
-      "outputDirectory": "./",
-      "fallbackFile": "index.html",
-      "enabled": true,
-      "logging": true,
-      "timeout": 30,
-      "path": "apps/game-trades-club/dist"
     }
   ]
 }
