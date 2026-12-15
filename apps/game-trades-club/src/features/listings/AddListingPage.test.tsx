@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 const createListing = vi.fn();
 const addImage = vi.fn();
 
-vi.mock("@omnium/appwrite", () => ({ gtc: { signInWithGoogle: vi.fn() } }));
 vi.mock("@omnium/query", () => ({
   useMe: () => ({ data: { id: "user-1", email: "u@example.com", name: "User" }, isPending: false }),
   useShops: () => ({ data: [] }),

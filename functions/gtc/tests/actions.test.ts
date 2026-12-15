@@ -290,16 +290,27 @@ describe("conversations", () => {
 });
 
 describe("profiles and shops", () => {
-  test("ensureProfile upserts name and avatar", async () => {
+  test("ensureProfile creates the profile, then follows account name changes", async () => {
     expect(await run({ action: "ensureProfile" }, "alice")).toMatchObject({
       ok: true,
       created: true,
     });
+    expect(store.profiles.get("alice")).toMatchObject({ name: "alice", avatarUrl: null });
+    expect(await run({ action: "ensureProfile" }, "alice")).toMatchObject({ created: false });
+
+    store.profiles.set("alice", { ...store.profiles.get("alice")!, avatarUrl: "https://avatar" });
+    store.users.set("alice", { name: "Alice T." });
+    await run({ action: "ensureProfile" }, "alice");
     expect(store.profiles.get("alice")).toMatchObject({
-      name: "alice",
+      name: "Alice T.",
       avatarUrl: "https://avatar",
     });
-    expect(await run({ action: "ensureProfile" }, "alice")).toMatchObject({ created: false });
+  });
+
+  test("ensureProfile leaves a new email account unnamed until it picks a name", async () => {
+    store.users.set("carol", { name: "" });
+    await run({ action: "ensureProfile" }, "carol");
+    expect(store.profiles.get("carol")).toMatchObject({ name: null, avatarUrl: null });
   });
 
   test("deleteShop is admin-only (404) and clears preferred shops", async () => {

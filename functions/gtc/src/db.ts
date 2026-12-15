@@ -93,23 +93,6 @@ export function createStore(client: Client): Store {
       const user = await orNull(users.get({ userId }));
       return user ? { name: user.name } : null;
     },
-    getGoogleAvatar: async (userId) => {
-      try {
-        const { identities } = await users.listIdentities({
-          queries: [Query.equal("userId", [userId]), Query.equal("provider", ["google"])],
-        });
-        const token = identities[0]?.providerAccessToken;
-        if (!token) return null;
-        const response = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!response.ok) return null;
-        const body = (await response.json()) as { picture?: unknown };
-        return typeof body.picture === "string" ? body.picture : null;
-      } catch {
-        return null;
-      }
-    },
     isAdmin: async (userId) => {
       const { memberships } = await teams.listMemberships({
         teamId: GTC_ADMIN_TEAM_ID,

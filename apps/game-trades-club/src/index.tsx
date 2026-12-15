@@ -12,6 +12,7 @@ import { HomePage } from "./features/home/HomePage";
 import { InboxPage } from "./features/inbox/InboxPage";
 import { ListingsPage } from "./features/listings/ListingsPage";
 import { ShopsPage } from "./features/shops/ShopsPage";
+import { SignInPage } from "./features/auth/SignInPage";
 import { UsersPage } from "./features/users/UsersPage";
 import { NotFoundPage } from "./features/NotFoundPage";
 
@@ -37,6 +38,7 @@ export function App() {
           <Route path="/users/:id" component={UsersPage} />
           <Route path="/add-listing" component={AddListingPage} />
           <Route path="/shops" component={ShopsPage} />
+          <Route path="/sign-in" component={SignInPage} />
           <Route path="/admin/shops" component={AdminPage} />
           <Route path="/admin/ranks" component={RankImportsPage} />
           <Route default component={NotFoundPage} />

@@ -1,4 +1,4 @@
-import { gtc, type GtcUser, type ListingDetail } from "@omnium/appwrite";
+import { type GtcUser, type ListingDetail } from "@omnium/appwrite";
 import { useGtcAction } from "@omnium/query";
 import {
   CONDITION_OPTIONS,
@@ -16,6 +16,7 @@ import {
   formatPrice,
 } from "../../lib/format";
 import { buildGoogleMapsUrl } from "../../lib/shops";
+import { signInHref } from "../../lib/signIn";
 import { MessageForm } from "../../components/MessageForm";
 import { ShopMap, type ShopMapPoint } from "../../components/ShopMap";
 
@@ -169,13 +170,9 @@ export function ListingSummary({ listing, sellerLabel, sellerInitial, isOwner, m
           ) : (
             <div class="bg-base-200 p-6 rounded-xl text-center">
               <p class="text-sm mb-4">Sign in to message the owner</p>
-              <button
-                type="button"
-                class="btn btn-primary btn-sm"
-                onClick={() => gtc.signInWithGoogle()}
-              >
+              <a href={signInHref(`/listings/${listing.$id}`)} class="btn btn-primary btn-sm">
                 Sign in
-              </button>
+              </a>
             </div>
           )}
         </div>
