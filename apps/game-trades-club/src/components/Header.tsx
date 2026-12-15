@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
-import { gtc } from "@omnium/appwrite";
+import { useLocation } from "preact-iso";
 import { useMe, useSignOut, useUnreadCount } from "@omnium/query";
+import { signInHref } from "../lib/signIn";
 
 type Theme = "daylight" | "tabletop";
 
@@ -23,6 +24,7 @@ export function Header() {
   const { data: user, isPending: loadingUser } = useMe();
   const unreadCount = useUnreadCount();
   const signOut = useSignOut();
+  const { url } = useLocation();
 
   useEffect(() => {
     const initialTheme = getSavedTheme();
@@ -38,8 +40,6 @@ export function Header() {
   };
 
   const logout = () => signOut.mutate();
-
-  const startGoogleAuth = () => gtc.signInWithGoogle();
 
   const isDark = theme === "tabletop";
 
@@ -192,13 +192,9 @@ export function Header() {
               </ul>
             </div>
           ) : (
-            <button
-              type="button"
-              class="btn btn-sm btn-primary rounded-lg"
-              onClick={startGoogleAuth}
-            >
+            <a href={signInHref(url)} class="btn btn-sm btn-primary rounded-lg">
               Sign in
-            </button>
+            </a>
           )}
         </div>
       </div>

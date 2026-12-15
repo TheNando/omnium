@@ -1,10 +1,11 @@
-import { gtc, type GtcUser } from "@omnium/appwrite";
+import { type GtcUser } from "@omnium/appwrite";
 import { useMe, useProfile } from "@omnium/query";
 import type { Listing, Profile } from "@omnium/schemas";
 import { useState } from "preact/hooks";
 import { MessageForm } from "../../components/MessageForm";
 import { ListingCard } from "../../components/ListingCard";
 import { formatMemberSince } from "../../lib/format";
+import { signInHref } from "../../lib/signIn";
 
 /** Renders a user's profile and marketplace listings. */
 export function UsersPage({ id }: { id?: string }) {
@@ -158,13 +159,9 @@ function ProfileHeader({
           ) : (
             <div class="bg-base-100 p-4 rounded-xl border border-base-300 text-center">
               <p class="text-xs mb-3">Sign in to message {displayName}</p>
-              <button
-                type="button"
-                class="btn btn-primary btn-sm btn-block"
-                onClick={() => gtc.signInWithGoogle()}
-              >
+              <a href={signInHref(`/users/${user.$id}`)} class="btn btn-primary btn-sm btn-block">
                 Sign in
-              </button>
+              </a>
             </div>
           )}
         </div>

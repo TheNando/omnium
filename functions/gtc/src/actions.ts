@@ -302,10 +302,9 @@ async function ensureProfile({ store }: Deps, userId: string): Promise<GtcAction
   const user = await store.getUser(userId);
   if (!user) return fail("unauthorized", "Sign in first.");
   const existing = await store.getProfile(userId);
-  const avatarUrl = (await store.getGoogleAvatar(userId)) ?? existing?.avatarUrl ?? null;
   const name = user.name || existing?.name || null;
-  if (!existing || existing.name !== name || existing.avatarUrl !== avatarUrl) {
-    await store.upsertProfile(userId, { name, avatarUrl });
+  if (!existing || existing.name !== name) {
+    await store.upsertProfile(userId, { name, avatarUrl: existing?.avatarUrl ?? null });
   }
   return done(userId, !existing);
 }

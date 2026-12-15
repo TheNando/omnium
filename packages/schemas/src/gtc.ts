@@ -238,6 +238,17 @@ const intArray = z
 export const profileSchema = z.object({ ...rowBase, name: nStr, avatarUrl: nStr });
 export type Profile = z.infer<typeof profileSchema>;
 
+/** The name other members see. Stored as the Appwrite account name and copied into `profiles`. */
+export const displayNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Use at least 2 characters.")
+  .max(50, "Use 50 characters or fewer.");
+
+/** The parts of an email sign-in token the client needs: who to verify, and the security phrase. */
+export const signInCodeSchema = z.object({ userId: z.string(), phrase: z.string() });
+export type SignInCode = z.infer<typeof signInCodeSchema>;
+
 export const gameSchema = z.object({
   ...rowBase,
   name: z.string(),

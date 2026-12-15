@@ -14,7 +14,7 @@ flowchart LR
   end
 
   subgraph Appwrite
-    Auth[Auth<br/>Google OAuth2]
+    Auth[Auth<br/>Email OTP]
     Teams[Team: admins]
     DB[(TablesDB: gtc)]
     ST[(Storage<br/>listing-images<br/>game-images<br/>gtc-ranks-uploads)]
@@ -87,17 +87,24 @@ sequenceDiagram
   actor U as User
   participant App
   participant Auth as Appwrite Auth
-  participant G as Google
   participant FN as gtc Function
-  U->>App: Sign in
-  App->>Auth: createOAuth2Session(Google)
-  Auth->>G: OAuth redirect
-  G-->>Auth: callback
+  U->>App: email on /sign-in
+  App->>Auth: createEmailToken(ID.unique(), email, phrase)
+  Auth-->>U: email with 6-digit code + security phrase
+  Auth-->>App: { userId, phrase } (existing account's id if the email is known)
+  U->>App: code
+  App->>Auth: createSession(userId, code)
   Auth-->>App: session cookie
   App->>FN: ensureProfile
-  FN->>Auth: users.get + Google avatar
-  FN->>FN: upsert profiles row if name or avatar changed
+  FN->>Auth: users.get
+  FN->>FN: upsert profiles row if the name changed
   FN-->>App: { ok, id, created }
+  opt account has no name yet
+    U->>App: display name
+    App->>Auth: account.updateName
+    App->>FN: ensureProfile (copies the name to profiles)
+  end
+  App->>U: back to ?returnTo=
 ```
 
 ## 5. Creating a listing with images

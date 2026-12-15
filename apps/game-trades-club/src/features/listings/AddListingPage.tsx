@@ -1,4 +1,3 @@
-import { gtc } from "@omnium/appwrite";
 import { useAddListingImage, useGames, useGtcAction, useMe, useShops } from "@omnium/query";
 import {
   validateListingImages,
@@ -12,6 +11,7 @@ import {
   formatGameLabel,
   formatShopOptionLabel,
 } from "../../lib/format";
+import { signInHref } from "../../lib/signIn";
 import { useDebounced } from "../../lib/timeout";
 import {
   cancelPendingUploads,
@@ -55,8 +55,6 @@ export function AddListingPage() {
     setSelectedGame(game);
     setGameQuery(formatGameLabel(game));
   };
-
-  const startGoogleAuth = () => gtc.signInWithGoogle();
 
   const uploadImage = ({ listingId, file }: { listingId: string; file: File }) =>
     addImage.mutateAsync({ listingId, file }).then(() => {});
@@ -240,13 +238,11 @@ export function AddListingPage() {
         ) : !user ? (
           <div class="rounded-2xl border border-base-300 bg-base-200/60 p-8 shadow-sm">
             <h2 class="font-display text-2xl">Sign in required</h2>
-            <p class="mt-2 text-base-content/70">
-              You need to sign in with Google before creating a listing.
-            </p>
+            <p class="mt-2 text-base-content/70">You need to sign in before creating a listing.</p>
             <div class="mt-6 flex justify-end">
-              <button type="button" class="btn btn-primary rounded-xl" onClick={startGoogleAuth}>
-                Sign in with Google
-              </button>
+              <a href={signInHref("/add-listing")} class="btn btn-primary rounded-xl">
+                Sign in
+              </a>
             </div>
           </div>
         ) : (

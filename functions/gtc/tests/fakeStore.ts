@@ -86,9 +86,6 @@ export class FakeStore implements Store {
   async getUser(userId: string) {
     return this.users.get(userId) ?? null;
   }
-  async getGoogleAvatar() {
-    return "https://avatar";
-  }
   async isAdmin(userId: string) {
     return this.admins.has(userId);
   }

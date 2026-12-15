@@ -97,8 +97,8 @@ All resources are defined in the root `appwrite.config.json` and deployed with `
 
 ### Manual steps in the Appwrite Console
 
-1. **Google OAuth**: Auth → Settings → Google. Enter the client ID and secret from Google Cloud Console. Sign-in will not work until this is set.
-2. **Platforms**: add a Web platform for every hostname the frontend is served from (e.g. `localhost`, the LAN address, and the production domain). OAuth redirects and the SDK are rejected from unregistered hosts.
+1. **Email OTP sign-in**: Auth → Settings → enable **Email OTP**. The server must be able to send mail: set the `_APP_SMTP_*` variables on the Appwrite instance, or add custom SMTP under the project's SMTP settings. Members get a 6-digit code (the `otpSession` email template, customized for Game Trades Club) and pick a display name on first sign-in.
+2. **Platforms**: add a Web platform for every hostname the frontend is served from (e.g. `localhost`, the LAN address, and the production domain). The SDK is rejected from unregistered hosts.
 3. **Admins**: add users to the `admins` team. Admins load the game catalog by uploading the BoardGameGeek ranks CSV at `/admin/ranks`.
 4. **Function variables**: set the variables in the table above on `gtc` and `gtc-game-ranks`, then redeploy them so they take effect.
 

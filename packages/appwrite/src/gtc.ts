@@ -4,7 +4,6 @@ import {
   ExecutionMethod,
   ID,
   ImageFormat,
-  OAuthProvider,
   Permission,
   Query,
   Role,
@@ -23,6 +22,7 @@ import {
   type RankImportRequest,
   conversationPairKey,
   conversationSchema,
+  displayNameSchema,
   filterOptionsSchema,
   gameSchema,
   gtcActionResultSchema,
@@ -33,6 +33,7 @@ import {
   profileSchema,
   rankGameSearch,
   shopSchema,
+  signInCodeSchema,
   type Conversation,
   type FilterOptions,
   type GameSearchResult,
@@ -45,6 +46,7 @@ import {
   type Profile,
   type Shop,
   type ShopInput,
+  type SignInCode,
 } from "@omnium/schemas";
 import { appwrite } from "./client.ts";
 
@@ -62,17 +64,56 @@ export type GtcUser = {
   isAdmin: boolean;
 };
 
-/** Redirects to Google. Appwrite brings the browser back to `returnTo` with a session. */
-export function signInWithGoogle(returnTo: string = window.location.href): void {
-  appwrite().account.createOAuth2Session({
-    provider: OAuthProvider.Google,
-    success: returnTo,
-    failure: returnTo,
-  });
+let profileEnsured: Promise<unknown> | undefined;
+
+/** Turns Appwrite's auth errors into messages a member can act on. */
+function authError(error: unknown, invalid: string): unknown {
+  if (!(error instanceof AppwriteException)) return error;
+  if (error.type === "general_smtp_disabled") {
+    return new Error("Email sign-in isn't available right now. Please try again later.");
+  }
+  if (error.code === 429) return new Error("Too many attempts. Wait a few minutes and try again.");
+  if (error.code === 400 || error.code === 401) return new Error(invalid);
+  return error;
+}
+
+/**
+ * Emails a one-time sign-in code. Appwrite creates the account if the email is new; otherwise it
+ * returns the existing account's id, so the returned `userId` is always the one to verify.
+ */
+export async function sendSignInCode(email: string): Promise<SignInCode> {
+  try {
+    const token = await appwrite().account.createEmailToken({
+      userId: ID.unique(),
+      email,
+      phrase: true,
+    });
+    return signInCodeSchema.parse(token);
+  } catch (error) {
+    throw authError(error, "Enter a valid email address.");
+  }
+}
+
+/** Exchanges the emailed code for a session. */
+export async function verifySignInCode(userId: string, code: string): Promise<void> {
+  try {
+    await appwrite().account.createSession({ userId, secret: code });
+  } catch (error) {
+    throw authError(error, "That code is incorrect or has expired.");
+  }
+  profileEnsured = undefined;
+}
+
+/** Sets the signed-in member's display name and copies it onto their public profile. */
+export async function setDisplayName(name: string): Promise<void> {
+  await appwrite().account.updateName({ name: displayNameSchema.parse(name) });
+  profileEnsured = runGtcAction({ action: "ensureProfile" });
+  await profileEnsured;
 }
 
 export async function signOut(): Promise<void> {
   await appwrite().account.deleteSession({ sessionId: "current" });
+  profileEnsured = undefined;
 }
 
 export async function isAdmin(): Promise<boolean> {
@@ -81,8 +122,6 @@ export async function isAdmin(): Promise<boolean> {
   });
   return teams.some((team) => team.$id === GTC_ADMIN_TEAM_ID);
 }
-
-let profileEnsured: Promise<unknown> | undefined;
 
 /** The signed-in user, or null for visitors. Creates their public profile on first sight. */
 export async function getCurrentUser(): Promise<GtcUser | null> {

@@ -270,6 +270,28 @@ export function useUploadRanksCsv() {
   return { ...mutation, progress };
 }
 
+/** Emails a one-time sign-in code. Resolves with the `userId` to verify and the security phrase. */
+export const useSendSignInCode = () => useMutation({ mutationFn: gtc.sendSignInCode });
+
+/** Signs in with the emailed code, then refetches everything as the new member. */
+export function useVerifySignInCode() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, code }: { userId: string; code: string }) =>
+      gtc.verifySignInCode(userId, code),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: gtcKeys.all }),
+  });
+}
+
+/** Sets the signed-in member's display name; names show up across listings and inboxes. */
+export function useSetDisplayName() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: gtc.setDisplayName,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: gtcKeys.all }),
+  });
+}
+
 export function useSignOut() {
   const queryClient = useQueryClient();
   return useMutation({

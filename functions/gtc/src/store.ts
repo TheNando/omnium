@@ -24,7 +24,6 @@ export type TaxonomyRecord = {
  */
 export interface Store {
   getUser(userId: string): Promise<{ name: string } | null>;
-  getGoogleAvatar(userId: string): Promise<string | null>;
   isAdmin(userId: string): Promise<boolean>;
 
   getProfile(userId: string): Promise<Profile | null>;
