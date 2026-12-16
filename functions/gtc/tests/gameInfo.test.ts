@@ -32,6 +32,20 @@ test("parses stats, credits and image", () => {
   expect(info.credits.artist).toEqual([]);
 });
 
+test("parses the primary name, year and expansion flag", () => {
+  expect(parseGameXml(xml).identity).toEqual({ name: null, year: null, isExpansion: false });
+  const expansion = `<items><item type="boardgameexpansion" id="926">
+    <name type="alternate" sortindex="1" value="Seefahrer" />
+    <name type="primary" sortindex="5" value="The Settlers &amp; Seafarers" />
+    <yearpublished value="1997" />
+  </item></items>`;
+  expect(parseGameXml(expansion).identity).toEqual({
+    name: "The Settlers & Seafarers",
+    year: 1997,
+    isExpansion: true,
+  });
+});
+
 test("throws without an item", () => {
   expect(() => parseGameXml("<items></items>")).toThrow();
 });

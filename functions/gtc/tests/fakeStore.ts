@@ -1,4 +1,12 @@
-import type { Conversation, Game, Listing, ListingImage, Profile, Shop } from "@omnium/schemas";
+import type {
+  BggAccount,
+  Conversation,
+  Game,
+  Listing,
+  ListingImage,
+  Profile,
+  Shop,
+} from "@omnium/schemas";
 import {
   ConflictError,
   type Data,
@@ -43,6 +51,7 @@ export class FakeStore implements Store {
   users = new Map<string, { name: string }>();
   admins = new Set<string>();
   profiles = new Map<string, Profile>();
+  bggAccounts = new Map<string, BggAccount>();
   games = new Map<string, Game>();
   taxonomy: TaxonomyRecord[] = [];
   shops = new Map<string, Shop>();
@@ -95,6 +104,18 @@ export class FakeStore implements Store {
   async upsertProfile(userId: string, data: Data<Profile>) {
     this.profiles.set(userId, row(userId, data));
   }
+  async getBggAccount(userId: string) {
+    return this.bggAccounts.get(userId) ?? null;
+  }
+  async upsertBggAccount(userId: string, data: Data<BggAccount>) {
+    this.bggAccounts.set(userId, row(userId, data));
+  }
+  async deleteBggAccount(userId: string) {
+    this.bggAccounts.delete(userId);
+  }
+  async createGame(gameId: string, data: Data<Game>) {
+    if (!this.games.has(gameId)) this.games.set(gameId, row(gameId, data));
+  }
   async getGame(gameId: string) {
     return this.games.get(gameId) ?? null;
   }
@@ -121,6 +142,13 @@ export class FakeStore implements Store {
   async getListing(listingId: string) {
     const listing = this.listings.get(listingId);
     return listing ? { ...listing } : null;
+  }
+  async listActiveListingGameIds(userId: string) {
+    return new Set(
+      [...this.listings.values()]
+        .filter((l) => l.userId === userId && (l.status === "open" || l.status === "pending"))
+        .map((l) => l.gameId),
+    );
   }
   async createListing(listingId: string, data: Data<Listing>) {
     this.listings.set(listingId, row(listingId, data));

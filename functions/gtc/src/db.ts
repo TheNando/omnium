@@ -17,6 +17,7 @@ import {
   GTC_BUCKETS,
   GTC_DATABASE_ID,
   GTC_TABLES,
+  bggAccountSchema,
   conversationSchema,
   gameSchema,
   listingImageSchema,
@@ -107,7 +108,31 @@ export function createStore(client: Client): Store {
         .upsertRow({ databaseId, tableId: GTC_TABLES.profiles, rowId: userId, data })
         .then(() => {}),
 
+    getBggAccount: (userId) => get(GTC_TABLES.bggAccounts, userId, bggAccountSchema),
+    upsertBggAccount: (userId, data) =>
+      db
+        .upsertRow({
+          databaseId,
+          tableId: GTC_TABLES.bggAccounts,
+          rowId: userId,
+          data,
+          // The table has no permissions of its own: this is the only way to read the row.
+          permissions: [Permission.read(Role.user(userId))],
+        })
+        .then(() => {}),
+    deleteBggAccount: async (userId) => {
+      await orNull(db.deleteRow({ databaseId, tableId: GTC_TABLES.bggAccounts, rowId: userId }));
+    },
+
     getGame: (gameId) => get(GTC_TABLES.games, gameId, gameSchema),
+    createGame: async (gameId, data) => {
+      try {
+        // Table-level read("any") covers reads; only Functions write games.
+        await db.createRow({ databaseId, tableId: GTC_TABLES.games, rowId: gameId, data });
+      } catch (error) {
+        if (!hasStatus(error, 409)) throw error;
+      }
+    },
     updateGame: (gameId, data) => update(GTC_TABLES.games, gameId, data),
     upsertTaxonomy: async (records) => {
       for (let start = 0; start < records.length; start += PAGE) {
@@ -144,6 +169,19 @@ export function createStore(client: Client): Store {
         .then(() => {}),
 
     getListing: (listingId) => get(GTC_TABLES.listings, listingId, listingSchema),
+    listActiveListingGameIds: async (userId) => {
+      const rows = await listAll(
+        db,
+        GTC_TABLES.listings,
+        [
+          Query.equal("userId", [userId]),
+          Query.equal("status", ["open", "pending"]),
+          Query.select(["$id", "gameId"]),
+        ],
+        listingSchema.pick({ $id: true, gameId: true }),
+      );
+      return new Set(rows.map((row) => row.gameId));
+    },
     createListing: (listingId, data) =>
       db
         .createRow({

@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/preact-query";
 import { gtc } from "@omnium/appwrite";
 import {
   isConversationUnread,
+  type BggTradeItem,
   type GtcAction,
+  type GtcActionResult,
   type ListingFilters,
   type RankImport,
   type ShopInput,
@@ -24,6 +26,8 @@ export const gtcKeys = {
   conversation: (id: string) => ["gtc", "conversations", id] as const,
   existingConversation: (otherId: string, listingId: string | null) =>
     ["gtc", "conversations", "existing", otherId, listingId] as const,
+  bggAccount: (userId: string | null) => ["gtc", "bggAccount", userId] as const,
+  bggTrades: (userId: string | null) => ["gtc", "bggTrades", userId] as const,
   rankImports: {
     all: ["gtc", "rankImports"] as const,
     list: (limit: number) => ["gtc", "rankImports", "list", limit] as const,
@@ -301,4 +305,93 @@ export function useSignOut() {
       void queryClient.invalidateQueries({ queryKey: gtcKeys.me });
     },
   });
+}
+
+// ---------------------------------------------------------------- BoardGameGeek
+
+/** Runs a `gtc` action and throws a `GtcActionError` when it is refused. */
+async function runOrThrow(action: GtcAction): Promise<Extract<GtcActionResult, { ok: true }>> {
+  const result = await gtc.runGtcAction(action);
+  if (!result.ok) throw new GtcActionError(result.message, result.error);
+  return result;
+}
+
+/** The signed-in member's linked BGG account and last synced counts; null when not linked. */
+export function useBggAccount({ enabled = true } = {}) {
+  const userId = useViewerId();
+  return useQuery({
+    queryKey: gtcKeys.bggAccount(userId),
+    queryFn: () => gtc.getBggAccount(userId!),
+    enabled: enabled && userId !== null,
+  });
+}
+
+/** Refetches the collection counts from BGG (the Function throttles this to once a minute). */
+export function useRefreshBggCollection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => runOrThrow({ action: "refreshBggCollection" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["gtc", "bggAccount"] }),
+  });
+}
+
+/** Links (or with null, unlinks) the signed-in member's BGG account. */
+export function useSetBggUsername() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (username: string | null) => runOrThrow({ action: "setBggUsername", username }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["gtc", "bggAccount"] });
+      queryClient.removeQueries({ queryKey: ["gtc", "bggTrades"] });
+    },
+  });
+}
+
+/** The games marked For Trade in the signed-in member's BGG collection. */
+export function useBggTrades({ enabled = true } = {}) {
+  const userId = useViewerId();
+  return useQuery({
+    queryKey: gtcKeys.bggTrades(userId),
+    queryFn: async (): Promise<BggTradeItem[]> =>
+      (await runOrThrow({ action: "listBggTrades" })).trades ?? [],
+    enabled: enabled && userId !== null,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export type BggImportItem = Extract<GtcAction, { action: "createListing" }>["listing"];
+export type BggImportOutcome = { gameId: string } & ({ ok: true } | { ok: false; message: string });
+
+/**
+ * Creates one listing per item, one `createListing` call at a time so each stays well under the
+ * Function's time limit. A failed item never stops the rest. Queries are refreshed once at the end.
+ */
+export function useImportBggTrades() {
+  const queryClient = useQueryClient();
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const mutation = useMutation({
+    mutationFn: async (items: BggImportItem[]): Promise<BggImportOutcome[]> => {
+      const outcomes: BggImportOutcome[] = [];
+      setProgress({ done: 0, total: items.length });
+      for (const listing of items) {
+        const gameId = String(listing.gameId);
+        try {
+          await runOrThrow({ action: "createListing", listing });
+          outcomes.push({ gameId, ok: true });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Unable to import this game.";
+          outcomes.push({ gameId, ok: false, message });
+        }
+        setProgress({ done: outcomes.length, total: items.length });
+      }
+      return outcomes;
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: gtcKeys.all,
+        predicate: (q) => q.queryKey[1] !== "me",
+      }),
+  });
+  return { ...mutation, progress };
 }

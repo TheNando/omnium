@@ -15,7 +15,14 @@ export type GameStats = {
   adjustedRating: number | null;
   weight: number | null;
 };
-export type GamePageData = { credits: GameCredits; imageUrl: string | null; stats: GameStats };
+/** What a game row needs when it is created from BGG instead of the ranks CSV. */
+export type GameIdentity = { name: string | null; year: number | null; isExpansion: boolean };
+export type GamePageData = {
+  identity: GameIdentity;
+  credits: GameCredits;
+  imageUrl: string | null;
+  stats: GameStats;
+};
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
 const LINK_TYPES: Record<TaxonomyType, string> = {
@@ -82,13 +89,20 @@ function linkRecords(xml: string, type: string): CreditRecord[] {
 
 /** Parses a `thing?stats=1` response. Throws when there is no `<item>`. */
 export function parseGameXml(xml: string): GamePageData {
-  const itemXml = xml.match(/<item\b[^>]*>([\s\S]*?)<\/item>/)?.[1];
+  const itemMatch = xml.match(/<item\b([^>]*)>([\s\S]*?)<\/item>/);
+  const itemXml = itemMatch?.[2];
   if (itemXml === undefined) throw new Error("XML data doesn't contain an item.");
   const ratingsXml = itemXml.match(/<ratings\b[^>]*>([\s\S]*?)<\/ratings>/)?.[1] ?? "";
   const credits = Object.fromEntries(
     Object.entries(LINK_TYPES).map(([type, link]) => [type, linkRecords(itemXml, link)]),
   ) as GameCredits;
+  const primaryName = itemXml.match(/<name\s+type="primary"[^>]*\svalue="([^"]*)"/)?.[1];
   return {
+    identity: {
+      name: primaryName ? decodeXmlEntities(primaryName).trim() || null : null,
+      year: parsePositiveInt(extractTagValue(itemXml, "yearpublished")),
+      isExpansion: /\btype="boardgameexpansion"/.test(itemMatch?.[1] ?? ""),
+    },
     credits,
     imageUrl: extractTagText(itemXml, "image"),
     stats: {
