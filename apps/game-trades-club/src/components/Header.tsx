@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { useLocation } from "preact-iso";
 import { useMe, useSignOut, useUnreadCount } from "@omnium/query";
 import { signInHref } from "../lib/signIn";
+import { LogoMark } from "./LogoMark";
 
 type Theme = "daylight" | "tabletop";
 
@@ -52,9 +53,7 @@ export function Header() {
           aria-label="Game Trades Club home"
         >
           <span class="relative inline-flex items-center justify-center w-9 h-9 rounded-xl bg-primary text-primary-content shadow-sm ring-1 ring-primary/30 transition-transform group-hover:-rotate-6">
-            <svg viewBox="0 0 32 32" class="w-5 h-5 fill-current" aria-hidden="true">
-              <path d="M16 4c-3 0-5.2 2.4-5.2 5.4 0 1.7.8 3 1.8 3.9-3 .7-5.6 2.9-6.4 6.1-.5 2 .2 3.9 1.9 4.9 1.4.8 3 1 4.5.6L13 23v3a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-3l.4-.1c1.5.4 3.1.2 4.5-.6 1.7-1 2.4-2.9 1.9-4.9-.8-3.2-3.4-5.4-6.4-6.1 1-.9 1.8-2.2 1.8-3.9C21.2 6.4 19 4 16 4Z" />
-            </svg>
+            <LogoMark class="w-7 h-7" />
           </span>
           <span class="flex flex-col leading-none">
             <span class="font-display text-[1.25rem] font-semibold tracking-tight">

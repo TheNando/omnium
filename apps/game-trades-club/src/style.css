@@ -34,6 +34,8 @@
   --color-error-content: oklch(98% 0.01 25);
   --color-secondary-strong: oklch(43% 0.09 155);
   --color-accent-strong: oklch(50% 0.11 75);
+  /* Coin head of the logo mark: gold on the terracotta tile. */
+  --logo-coin: var(--color-accent);
 
   --radius-selector: 0.75rem;
   --radius-field: 0.625rem;
@@ -81,6 +83,8 @@
   --color-error-content: #171918;
   --color-secondary-strong: #9bc5a3;
   --color-accent-strong: #e9b65b;
+  /* Coin head of the logo mark: same dark as the meeple on the amber tile. */
+  --logo-coin: var(--color-primary-content);
 
   --radius-selector: 0.75rem;
   --radius-field: 0.625rem;
