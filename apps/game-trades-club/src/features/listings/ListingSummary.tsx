@@ -65,9 +65,11 @@ export function ListingSummary({ listing, sellerLabel, sellerInitial, isOwner, m
           <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-base-300 bg-base-200/60 text-xs text-base-content/75">
             {formatCondition(listing.condition)}
           </span>
-          <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-base-300 bg-base-200/60 text-xs text-base-content/75">
-            {STATUS_LABELS[listing.status]}
-          </span>
+          {listing.status !== "open" && (
+            <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-base-300 bg-base-200/60 text-xs text-base-content/75">
+              {STATUS_LABELS[listing.status]}
+            </span>
+          )}
           {isOwner && !isEditing ? (
             <div class="ml-auto flex gap-2">
               <button

@@ -1,5 +1,5 @@
 import { gtc } from "@omnium/appwrite";
-import type { Listing } from "@omnium/schemas";
+import { STATUS_LABELS, type Listing } from "@omnium/schemas";
 import { formatCondition, formatPrice } from "../lib/format";
 import { RatingHexagon } from "./RatingHexagon";
 
@@ -39,22 +39,23 @@ export function ListingCard({ listing, showDescription = false }: ListingCardPro
             </span>
           </div>
         )}
+        {/* Square thumbnails, cropped but anchored at the top center so box titles stay visible. */}
         {listing.coverImageId ? (
           <img
             src={gtc.listingThumbUrl(listing.coverImageId)}
             alt={listing.gameName}
-            class="w-full object-cover rounded-xl border border-base-300 bg-base-200"
+            class="w-full aspect-square object-cover object-top rounded-xl border border-base-300 bg-base-200"
             loading="lazy"
           />
         ) : listing.gameImageFileId ? (
           <img
             src={gtc.gameThumbUrl(listing.gameImageFileId)}
             alt={listing.gameName}
-            class="w-full object-contain rounded-xl border border-base-300 bg-base-200"
+            class="w-full aspect-square object-cover object-top rounded-xl border border-base-300 bg-base-200"
             loading="lazy"
           />
         ) : (
-          <div class="w-full rounded-xl border border-base-300 bg-base-200/60 flex items-center justify-center text-base-content/40 text-sm">
+          <div class="w-full aspect-square rounded-xl border border-base-300 bg-base-200/60 flex items-center justify-center text-base-content/40 text-sm">
             No image
           </div>
         )}
@@ -68,9 +69,12 @@ export function ListingCard({ listing, showDescription = false }: ListingCardPro
         <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-base-300 bg-base-200/60 text-base-content/75">
           {formatCondition(listing.condition)}
         </span>
-        <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-base-300 bg-base-200/60 text-base-content/75 capitalize">
-          {listing.status}
-        </span>
+        {/* Open is the default, so only Pending and Complete get a pill. */}
+        {listing.status !== "open" && (
+          <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-base-300 bg-base-200/60 text-base-content/75">
+            {STATUS_LABELS[listing.status]}
+          </span>
+        )}
       </div>
       {showDescription ? (
         listing.description ? (
