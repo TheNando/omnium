@@ -3,6 +3,11 @@ import { gtcActionSchema, type GtcAction } from "@omnium/schemas";
 import { runAction, type Deps } from "../src/actions.ts";
 import { FakeStore, makeGame } from "./fakeStore.ts";
 import type { GamePageData } from "../src/bgg/gameInfo.ts";
+import {
+  BggNotReadyError,
+  BggUserNotFoundError,
+  type CollectionItem,
+} from "../src/bgg/collection.ts";
 
 let store: FakeStore;
 let deps: Deps;
@@ -13,6 +18,7 @@ const run = (action: GtcAction, userId: string) =>
   runAction(deps, gtcActionSchema.parse(action), userId);
 
 const bggInfo: GamePageData = {
+  identity: { name: null, year: null, isExpansion: false },
   credits: {
     category: [{ bggId: 10, name: "Cat", description: null }],
     mechanic: [{ bggId: 20, name: "Mech", description: null }],
@@ -39,6 +45,7 @@ beforeEach(() => {
   deps = {
     store,
     fetchGameInfo: vi.fn(async () => bggInfo),
+    fetchCollection: vi.fn(async () => collection),
     newId: () => `id${ids++}`,
     now: () => new Date((clock += 1000)),
     logError: vi.fn(),
@@ -48,6 +55,24 @@ beforeEach(() => {
   store.addUser("carol");
   store.games.set("13", makeGame("13"));
 });
+
+const item = (gameId: string, overrides: Partial<CollectionItem> = {}): CollectionItem => ({
+  gameId,
+  name: `Game ${gameId}`,
+  year: 2020,
+  imageUrl: null,
+  comment: null,
+  own: true,
+  forTrade: false,
+  ...overrides,
+});
+const collection: CollectionItem[] = [
+  item("13", { forTrade: true, comment: "Like new" }),
+  item("13", { forTrade: true }),
+  item("5", { name: "Acquire", forTrade: true }),
+  item("8"),
+  item("9", { own: false }),
+];
 
 const listing = { gameId: "13", condition: "good", price: 1000, status: "open" } as const;
 
@@ -117,6 +142,41 @@ describe("createListing", () => {
       (await run({ action: "createListing", listing: { ...listing, gameId: "7" } }, "alice")).ok,
     ).toBe(true);
     expect(deps.logError).toHaveBeenCalled();
+  });
+
+  test("creates a game missing from the catalog from BGG, with one BGG request", async () => {
+    deps.fetchGameInfo = vi.fn(async () => ({
+      ...bggInfo,
+      identity: { name: "Unranked", year: 2025, isExpansion: true },
+    }));
+    const result = await run(
+      { action: "createListing", listing: { ...listing, gameId: "777" } },
+      "alice",
+    );
+    expect(result.ok).toBe(true);
+    expect(store.games.get("777")).toMatchObject({
+      name: "Unranked",
+      year: 2025,
+      isExpansion: true,
+      weight: 3,
+      categoryIds: [10],
+      imageFileId: "game-777",
+    });
+    expect(store.listings.get(result.ok ? result.id : "")).toMatchObject({
+      gameName: "Unranked",
+      categoryIds: [10],
+    });
+    expect(deps.fetchGameInfo).toHaveBeenCalledTimes(1);
+  });
+
+  test("an unknown game stays not found when BGG is down", async () => {
+    deps.fetchGameInfo = vi.fn(async () => {
+      throw new Error("down");
+    });
+    expect(
+      await run({ action: "createListing", listing: { ...listing, gameId: "777" } }, "alice"),
+    ).toMatchObject({ ok: false, error: "invalid_request", message: "Game not found" });
+    expect(store.games.has("777")).toBe(false);
   });
 
   test("does not refetch a fully synced game", async () => {
@@ -330,5 +390,104 @@ describe("profiles and shops", () => {
     expect(await run({ action: "deleteShop", shopId: "s1" }, "alice")).toMatchObject({ ok: true });
     expect(store.listings.get(id)!.preferredShopId).toBeNull();
     expect(store.shops.size).toBe(0);
+  });
+});
+
+describe("BoardGameGeek collection", () => {
+  test("setBggUsername links the account with collection counts", async () => {
+    expect(await run({ action: "setBggUsername", username: " jane_doe " }, "alice")).toEqual({
+      ok: true,
+      id: "alice",
+    });
+    expect(deps.fetchCollection).toHaveBeenCalledWith("jane_doe");
+    expect(store.bggAccounts.get("alice")).toMatchObject({
+      username: "jane_doe",
+      ownedCount: 4,
+      forTradeCount: 3,
+      syncedAt: expect.any(String),
+    });
+  });
+
+  test("setBggUsername rejects an unknown username and keeps the old link", async () => {
+    await run({ action: "setBggUsername", username: "jane" }, "alice");
+    deps.fetchCollection = vi.fn(async () => {
+      throw new BggUserNotFoundError("BoardGameGeek doesn't know that username.");
+    });
+    expect(await run({ action: "setBggUsername", username: "nobody" }, "alice")).toMatchObject({
+      ok: false,
+      error: "not_found",
+    });
+    expect(store.bggAccounts.get("alice")!.username).toBe("jane");
+  });
+
+  test("setBggUsername validates the username and null unlinks", async () => {
+    expect(() =>
+      gtcActionSchema.parse({ action: "setBggUsername", username: "<script>" }),
+    ).toThrow();
+    await run({ action: "setBggUsername", username: "jane" }, "alice");
+    await run({ action: "setBggUsername", username: null }, "alice");
+    expect(store.bggAccounts.has("alice")).toBe(false);
+  });
+
+  test("refreshBggCollection needs a link and refetches at most once a minute", async () => {
+    expect(await run({ action: "refreshBggCollection" }, "alice")).toMatchObject({
+      error: "not_found",
+    });
+    await run({ action: "setBggUsername", username: "jane" }, "alice");
+    deps.fetchCollection = vi.fn(async () => [item("1")]);
+    await run({ action: "refreshBggCollection" }, "alice");
+    expect(deps.fetchCollection).not.toHaveBeenCalled();
+    clock += 60_000;
+    await run({ action: "refreshBggCollection" }, "alice");
+    expect(deps.fetchCollection).toHaveBeenCalledTimes(1);
+    expect(store.bggAccounts.get("alice")).toMatchObject({ ownedCount: 1, forTradeCount: 0 });
+  });
+
+  test("BGG still preparing the collection is a retryable conflict", async () => {
+    deps.fetchCollection = vi.fn(async () => {
+      throw new BggNotReadyError("Try again in a minute.");
+    });
+    expect(await run({ action: "setBggUsername", username: "jane" }, "alice")).toEqual({
+      ok: false,
+      error: "conflict",
+      message: "Try again in a minute.",
+    });
+  });
+
+  test("listBggTrades returns each For Trade game once and flags listed ones", async () => {
+    expect(await run({ action: "listBggTrades" }, "alice")).toMatchObject({ error: "not_found" });
+    await run({ action: "setBggUsername", username: "jane" }, "alice");
+    await createAliceListing();
+    const result = await run({ action: "listBggTrades" }, "alice");
+    expect(result).toEqual({
+      ok: true,
+      id: "alice",
+      trades: [
+        {
+          gameId: "5",
+          name: "Acquire",
+          year: 2020,
+          imageUrl: null,
+          comment: null,
+          alreadyListed: false,
+        },
+        {
+          gameId: "13",
+          name: "Game 13",
+          year: 2020,
+          imageUrl: null,
+          comment: "Like new",
+          alreadyListed: true,
+        },
+      ],
+    });
+  });
+
+  test("a completed listing does not count as already listed", async () => {
+    await run({ action: "setBggUsername", username: "jane" }, "alice");
+    const id = await createAliceListing();
+    await run({ action: "updateListing", listingId: id, listing: { status: "complete" } }, "alice");
+    const result = await run({ action: "listBggTrades" }, "alice");
+    expect(result.ok && result.trades?.find((t) => t.gameId === "13")?.alreadyListed).toBe(false);
   });
 });

@@ -28,7 +28,8 @@ The app does not call the Appwrite SDK directly. Data access goes through worksp
 | `/listings/:id`        | Listing detail             |                                               |
 | `/add-listing`         | Create a listing           |                                               |
 | `/inbox`, `/inbox/:id` | Conversations              |                                               |
-| `/users/:id`           | User profile               |                                               |
+| `/users/:id`           | User profile               | Your own profile also shows your BGG link.    |
+| `/import/bgg`          | Import For Trade games     | Signed-in members with a linked BGG account.  |
 | `/shops`               | Pickup shops map and list  |                                               |
 | `/admin/shops`         | Manage shops               | Admins only; everyone else sees the 404 page. |
 | `/admin/ranks`         | Upload game ranks CSV      | Admins only; everyone else sees the 404 page. |
@@ -50,11 +51,11 @@ Copy `.env.example` to `.env` and fill in the values. `.env` is gitignored.
 
 Set these on the deployed functions (Console, or `appwrite functions create-variable` / `update-variable`). They are not read from any local file.
 
-| Function         | Variable           | Required          | Purpose                                                                                                                                                                                                                                                             |
-| ---------------- | ------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gtc`            | `GTC_API_ENDPOINT` | yes (self-hosted) | API address as seen from inside the function container, e.g. `http://192.168.1.200:3000/v1`. The endpoint Appwrite injects (`APPWRITE_FUNCTION_API_ENDPOINT`) was unreachable on the dev setup, so this override is needed there. Falls back to the injected value. |
-| `gtc`            | `BGG_API_TOKEN`    | optional          | BoardGameGeek API token, sent as `Authorization: Bearer …` when enriching games. Without it BGG lookups fail, but listing creation still succeeds.                                                                                                                  |
-| `gtc-game-ranks` | `GTC_API_ENDPOINT` | yes (self-hosted) | Same as above, for the ranks import.                                                                                                                                                                                                                                |
+| Function         | Variable           | Required          | Purpose                                                                                                                                                                                                                                                               |
+| ---------------- | ------------------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gtc`            | `GTC_API_ENDPOINT` | yes (self-hosted) | API address as seen from inside the function container, e.g. `http://192.168.1.200:3000/v1`. The endpoint Appwrite injects (`APPWRITE_FUNCTION_API_ENDPOINT`) was unreachable on the dev setup, so this override is needed there. Falls back to the injected value.   |
+| `gtc`            | `BGG_API_TOKEN`    | yes for BGG       | BoardGameGeek API token, sent as `Authorization: Bearer …` when enriching games and reading members' collections. Without it BGG lookups fail: listing creation still succeeds for catalog games, but linking a BGG account and importing For Trade games don't work. |
+| `gtc-game-ranks` | `GTC_API_ENDPOINT` | yes (self-hosted) | Same as above, for the ranks import.                                                                                                                                                                                                                                  |
 
 The functions also read `APPWRITE_FUNCTION_PROJECT_ID` and `APPWRITE_FUNCTION_API_ENDPOINT`; Appwrite injects these automatically.
 
@@ -82,7 +83,8 @@ APPWRITE_ENDPOINT=… APPWRITE_PROJECT_ID=… APPWRITE_API_KEY=… \
 
 All resources are defined in the root `appwrite.config.json` and deployed with `appwrite push`. The file is shared with other apps in the monorepo (for example the `rooms` database and the `rooms` and `rooms-cleanup` functions), so only push the resources named below.
 
-- **Database** `gtc` with tables `profiles`, `games`, `taxonomy`, `shops`, `listings`, `listingImages`, `conversations`, `messages`, `meta`, `rankImports`.
+- **Database** `gtc` with tables `profiles`, `games`, `taxonomy`, `shops`, `listings`, `listingImages`, `conversations`, `messages`, `meta`, `rankImports`, `bggAccounts`.
+  - `bggAccounts` holds a member's linked BoardGameGeek username and the collection and For Trade counts from its last sync (row id = user id). Row security is on and the table has no permissions: the `gtc` function writes each row with `read("user:<id>")`, so only that member can read it.
   - `rankImports` tracks ranks CSV imports (one row per uploaded file, status `pending` → `running` → `succeeded`/`failed`, counts and error). Readable by `team:admins`; only the `gtc-game-ranks` function writes it.
   - `meta` is a key-value table; it currently holds a single row with the cached filter options (categories and mechanics present in listings) as JSON in its `data` column.
 - **Buckets**:
@@ -92,7 +94,7 @@ All resources are defined in the root `appwrite.config.json` and deployed with `
 - **Team** `admins`: membership grants admin rights (shop management, ranks imports). Manage members in the Console.
 - **Site** `game-trades-club`: static Vite build, SPA fallback to `index.html`, served from `apps/game-trades-club/dist`.
 - **Functions**:
-  - `gtc` (execute: `users`): the single write path for the app. Actions: `ensureProfile`, `createListing`, `updateListing`, `deleteListing`, `addListingImage`, `startConversation`, `sendMessage`, `markRead`, `deleteShop`. Enriches games from BoardGameGeek when listings are created.
+  - `gtc` (execute: `users`): the single write path for the app. Actions: `ensureProfile`, `createListing`, `updateListing`, `deleteListing`, `addListingImage`, `startConversation`, `sendMessage`, `markRead`, `deleteShop`, `setBggUsername`, `refreshBggCollection`, `listBggTrades`. Enriches games from BoardGameGeek when listings are created, and creates games missing from the catalog (for example unranked ones) from BoardGameGeek. Reads members' BGG collections for the counts and the import; BGG answers 202 while it prepares a collection, so the function retries for about 20 seconds.
   - `gtc-game-ranks` (execute: `team:admins`, no schedule): executed asynchronously from `/admin/ranks` with `{ fileId }` of a CSV in `gtc-ranks-uploads`. Checks admin membership, validates the whole file, upserts every game, refreshes the game data copied onto listings, records progress in `rankImports`, then deletes the file.
 
 ### Manual steps in the Appwrite Console

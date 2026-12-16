@@ -572,6 +572,42 @@
       ]
     },
     {
+      "$id": "bggAccounts",
+      "databaseId": "gtc",
+      "name": "bggAccounts",
+      "enabled": true,
+      "rowSecurity": true,
+      "$permissions": [],
+      "columns": [
+        {
+          "key": "username",
+          "type": "varchar",
+          "size": 100,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "ownedCount",
+          "type": "integer",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "forTradeCount",
+          "type": "integer",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "syncedAt",
+          "type": "datetime",
+          "required": false,
+          "array": false
+        }
+      ],
+      "indexes": []
+    },
+    {
       "$id": "rankImports",
       "databaseId": "gtc",
       "name": "rankImports",

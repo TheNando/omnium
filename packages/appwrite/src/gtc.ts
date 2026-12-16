@@ -20,6 +20,7 @@ import {
   rankImportSchema,
   type RankImport,
   type RankImportRequest,
+  bggAccountSchema,
   conversationPairKey,
   conversationSchema,
   displayNameSchema,
@@ -47,6 +48,7 @@ import {
   type Shop,
   type ShopInput,
   type SignInCode,
+  type BggAccount,
 } from "@omnium/schemas";
 import { appwrite } from "./client.ts";
 
@@ -209,6 +211,13 @@ async function listAllRows<T>(tableId: string, queries: string[], schema: Parser
 
 export const getProfile = (userId: string): Promise<Profile | null> =>
   getRow(GTC_TABLES.profiles, userId, profileSchema);
+
+/**
+ * The member's linked BoardGameGeek account with its last synced counts, or null when none is
+ * linked. Rows are readable only by their member, so this is only useful for the signed-in user.
+ */
+export const getBggAccount = (userId: string): Promise<BggAccount | null> =>
+  getRow(GTC_TABLES.bggAccounts, userId, bggAccountSchema);
 
 export async function getProfiles(userIds: string[]): Promise<Map<string, Profile>> {
   const unique = [...new Set(userIds)];

@@ -15,6 +15,7 @@ export const GTC_TABLES = {
   messages: "messages",
   meta: "meta",
   rankImports: "rankImports",
+  bggAccounts: "bggAccounts",
 } as const;
 export const GTC_BUCKETS = {
   listingImages: "listing-images",
@@ -245,6 +246,39 @@ export const displayNameSchema = z
   .min(2, "Use at least 2 characters.")
   .max(50, "Use 50 characters or fewer.");
 
+/** A BoardGameGeek username as BGG accepts them. */
+export const bggUsernameSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter your BoardGameGeek username.")
+  .max(50, "Use 50 characters or fewer.")
+  .regex(/^[\w\- ]+$/, "Use letters, numbers, spaces, - or _.");
+
+/**
+ * A member's linked BoardGameGeek account and the collection counts from its last sync.
+ * Row id is the user id; only the Function writes it and only that member can read it.
+ */
+export const bggAccountSchema = z.object({
+  ...rowBase,
+  username: z.string(),
+  ownedCount: nInt,
+  forTradeCount: nInt,
+  syncedAt: nStr,
+});
+export type BggAccount = z.infer<typeof bggAccountSchema>;
+
+/** A game marked For Trade in the member's BGG collection, as offered on the import screen. */
+export const bggTradeItemSchema = z.object({
+  gameId: z.string(),
+  name: z.string(),
+  year: nInt,
+  imageUrl: nStr,
+  comment: nStr,
+  /** The member already has an open or pending listing for this game. */
+  alreadyListed: z.boolean(),
+});
+export type BggTradeItem = z.infer<typeof bggTradeItemSchema>;
+
 /** The parts of an email sign-in token the client needs: who to verify, and the security phrase. */
 export const signInCodeSchema = z.object({ userId: z.string(), phrase: z.string() });
 export type SignInCode = z.infer<typeof signInCodeSchema>;
@@ -424,6 +458,11 @@ export const gtcActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("markRead"), ...conversationId }),
   // Admin only: also clears `preferredShopId` on listings, which admins cannot write directly.
   z.object({ action: z.literal("deleteShop"), shopId: idSchema }),
+  // Links (or with null, unlinks) the caller's BGG account and syncs its collection counts.
+  z.object({ action: z.literal("setBggUsername"), username: bggUsernameSchema.nullable() }),
+  z.object({ action: z.literal("refreshBggCollection") }),
+  // Returns the caller's For Trade games in `trades`.
+  z.object({ action: z.literal("listBggTrades") }),
 ]);
 export type GtcAction = z.input<typeof gtcActionSchema>;
 export type ParsedGtcAction = z.output<typeof gtcActionSchema>;
@@ -440,7 +479,12 @@ export type GtcErrorCode = z.infer<typeof gtcErrorCodeSchema>;
 
 /** Response body of the `gtc` Function. `id` is the created/affected row id. */
 export const gtcActionResultSchema = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), id: z.string(), created: z.boolean().optional() }),
+  z.object({
+    ok: z.literal(true),
+    id: z.string(),
+    created: z.boolean().optional(),
+    trades: z.array(bggTradeItemSchema).optional(),
+  }),
   z.object({ ok: z.literal(false), error: gtcErrorCodeSchema, message: z.string() }),
 ]);
 export type GtcActionResult = z.infer<typeof gtcActionResultSchema>;

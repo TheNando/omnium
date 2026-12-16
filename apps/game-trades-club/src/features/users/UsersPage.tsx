@@ -4,6 +4,7 @@ import type { Listing, Profile } from "@omnium/schemas";
 import { useState } from "preact/hooks";
 import { MessageForm } from "../../components/MessageForm";
 import { ListingCard } from "../../components/ListingCard";
+import { BggSection } from "./BggSection";
 import { formatMemberSince } from "../../lib/format";
 import { signInHref } from "../../lib/signIn";
 
@@ -64,6 +65,7 @@ export function UsersPage({ id }: { id?: string }) {
         setSent={setSent}
       />
       <section class="max-w-5xl mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16 flex flex-col gap-10">
+        {me?.id === user.$id && <BggSection />}
         <ListingsSection
           title="Current listings"
           emptyLabel={`${displayName} isn't listing anything right now.`}

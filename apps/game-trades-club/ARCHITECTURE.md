@@ -54,8 +54,10 @@ erDiagram
   PROFILES ||--o{ CONVERSATIONS : "sender / recipient"
   CONVERSATIONS ||--o{ MESSAGES : contains
   TAXONOMY }o--o{ GAMES : "categoryIds, mechanicIds, ..."
+  PROFILES ||--o| BGG_ACCOUNTS : "links (owner-only read)"
 
   PROFILES { string id PK "Appwrite user id" string name string avatarUrl }
+  BGG_ACCOUNTS { string id PK "Appwrite user id" string username int ownedCount int forTradeCount string syncedAt }
   GAMES { string id PK "BGG id" string name int year float rating float weight string imageFileId }
   TAXONOMY { enum type string bggId string name }
   SHOPS { string id PK string name }
@@ -72,11 +74,11 @@ flowchart TD
   W{Write type} -->|Shop create/update| A1["Client → TablesDB<br/>(team:admins only)"]
   W -->|Shop delete| F
   W -->|Image file upload| A2["Client → Storage<br/>(file perms user:caller)"]
-  W -->|Profile, listing, image record,<br/>conversation, message, read state| F["gtc Function<br/>validates with Zod, forces userId = caller"]
+  W -->|Profile, BGG link, listing, image record,<br/>conversation, message, read state| F["gtc Function<br/>validates with Zod, forces userId = caller"]
   F --> C1[ownership checks]
   F --> C2[3-image limit, atomic slot]
   F --> C3[pairKey dedupe]
-  F --> C4[game denormalization + BGG sync]
+  F --> C4[game denormalization + BGG sync<br/>create missing games from BGG]
   F --> C5[hasUnread recompute]
 ```
 
@@ -170,7 +172,42 @@ sequenceDiagram
   FN->>DB: append message + update conversation
 ```
 
-## 7. Listing status
+## 7. BoardGameGeek collection link and import
+
+Only the member sees their BGG link and counts: `bggAccounts` rows are readable by their owner alone.
+
+```mermaid
+sequenceDiagram
+  actor M as Member
+  participant App
+  participant FN as gtc Function
+  participant DB as TablesDB
+  participant BGG
+  M->>App: BGG username on own /users/:id
+  App->>FN: setBggUsername {username}
+  FN->>BGG: collection?username=…&subtype=boardgame
+  loop while 202 (collection being prepared), about 20 s
+    FN->>BGG: retry
+  end
+  FN->>DB: upsert bggAccounts row (read user:id) with owned / for trade counts
+  Note over App,FN: Each later visit to the profile sends refreshBggCollection (at most one BGG fetch a minute)
+  M->>App: Import For Trade games (/import/bgg)
+  App->>FN: listBggTrades
+  FN->>BGG: collection
+  FN->>DB: member's open/pending listings → alreadyListed
+  FN-->>App: trades
+  M->>App: tick games, set condition + price
+  loop each ticked game
+    App->>FN: createListing
+    opt game not in catalog
+      FN->>BGG: thing?id=…
+      FN->>DB: create games row
+    end
+    FN->>DB: create listing
+  end
+```
+
+## 8. Listing status
 
 `status` is a field the owner sets by hand. The app doesn't enforce any transitions.
 
@@ -191,7 +228,7 @@ stateDiagram-v2
   end note
 ```
 
-## 8. Game catalog refresh (admin CSV upload)
+## 9. Game catalog refresh (admin CSV upload)
 
 ```mermaid
 flowchart LR
@@ -211,13 +248,14 @@ flowchart LR
   J -. polled every 2 s .-> Admin
 ```
 
-## 9. App routes
+## 10. App routes
 
 ```mermaid
 flowchart TD
   H["/ Home"] --> BR["/browse"]
   BR --> LD["/listings/:id"]
   LD --> UP["/users/:id"]
+  UP -->|own profile, BGG linked| BI["/import/bgg"]
   LD -->|Message seller| IN["/inbox/:id"]
   HDR[Header] --> IN0["/inbox"] --> IN
   HDR --> AL["/add-listing"]

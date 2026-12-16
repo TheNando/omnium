@@ -1,4 +1,5 @@
 import type {
+  BggAccount,
   Conversation,
   Game,
   Listing,
@@ -29,7 +30,14 @@ export interface Store {
   getProfile(userId: string): Promise<Profile | null>;
   upsertProfile(userId: string, data: Data<Profile>): Promise<void>;
 
+  getBggAccount(userId: string): Promise<BggAccount | null>;
+  /** Writes the row so only that member can read it. */
+  upsertBggAccount(userId: string, data: Data<BggAccount>): Promise<void>;
+  deleteBggAccount(userId: string): Promise<void>;
+
   getGame(gameId: string): Promise<Game | null>;
+  /** Creates a game row; a game created at the same time by another request is not an error. */
+  createGame(gameId: string, data: Data<Game>): Promise<void>;
   updateGame(gameId: string, data: Partial<Data<Game>>): Promise<void>;
   upsertTaxonomy(records: TaxonomyRecord[]): Promise<void>;
   /** Downloads an image into the game-images bucket and returns its file id. */
@@ -40,6 +48,8 @@ export interface Store {
   clearPreferredShop(shopId: string): Promise<void>;
 
   getListing(listingId: string): Promise<Listing | null>;
+  /** Game ids of the member's open and pending listings. */
+  listActiveListingGameIds(userId: string): Promise<Set<string>>;
   createListing(listingId: string, data: Data<Listing>): Promise<void>;
   updateListing(listingId: string, data: Partial<Data<Listing>>): Promise<void>;
   deleteListing(listingId: string): Promise<void>;

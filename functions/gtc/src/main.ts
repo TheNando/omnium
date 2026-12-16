@@ -1,6 +1,7 @@
 import { ID } from "node-appwrite";
 import { gtcActionSchema, type GtcActionResult, type GtcErrorCode } from "@omnium/schemas";
 import { runAction } from "./actions.ts";
+import { fetchCollection } from "./bgg/collection.ts";
 import { fetchGameInfo } from "./bgg/gameInfo.ts";
 import { apiEndpoint, createClient, createStore } from "./db.ts";
 
@@ -48,6 +49,7 @@ export default async ({ req, res, error }: Context) => {
         {
           store,
           fetchGameInfo: (gameId) => fetchGameInfo(gameId),
+          fetchCollection: (username) => fetchCollection(username),
           newId: () => ID.unique(),
           now: () => new Date(),
           logError: error,

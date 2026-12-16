@@ -7,6 +7,7 @@ import { Header } from "./components/Header";
 import { AddListingPage } from "./features/listings/AddListingPage";
 import { AdminPage } from "./features/admin/AdminPage";
 import { RankImportsPage } from "./features/admin/RankImportsPage";
+import { BggImportPage } from "./features/bgg/BggImportPage";
 import { BrowsePage } from "./features/browse/BrowsePage";
 import { HomePage } from "./features/home/HomePage";
 import { InboxPage } from "./features/inbox/InboxPage";
@@ -37,6 +38,7 @@ export function App() {
           <Route path="/inbox/:id" component={InboxPage} />
           <Route path="/users/:id" component={UsersPage} />
           <Route path="/add-listing" component={AddListingPage} />
+          <Route path="/import/bgg" component={BggImportPage} />
           <Route path="/shops" component={ShopsPage} />
           <Route path="/sign-in" component={SignInPage} />
           <Route path="/admin/shops" component={AdminPage} />

@@ -10,6 +10,14 @@ import {
   type Listing,
   type ParsedGtcAction,
 } from "@omnium/schemas";
+import {
+  BggNotReadyError,
+  BggUserNotFoundError,
+  summarize,
+  tradeItems,
+  type CollectionItem,
+} from "./bgg/collection.ts";
+import type { GamePageData } from "./bgg/gameInfo.ts";
 import type { FetchGameInfo } from "./bgg/syncGameInfo.ts";
 import { syncGameInfoIfMissing } from "./bgg/syncGameInfo.ts";
 import { ConflictError, type Data, type Store } from "./store.ts";
@@ -17,6 +25,7 @@ import { ConflictError, type Data, type Store } from "./store.ts";
 export type Deps = {
   store: Store;
   fetchGameInfo: FetchGameInfo;
+  fetchCollection: (username: string) => Promise<CollectionItem[]>;
   newId: () => string;
   now: () => Date;
   logError: (message: string) => void;
@@ -48,9 +57,56 @@ function gameCopy(game: Game) {
   };
 }
 
-/** Loads the game and enriches it from BGG. Enrichment is best-effort and never fails the action. */
-async function loadSyncedGame({ store, fetchGameInfo, logError }: Deps, gameId: string) {
-  const game = await store.getGame(gameId);
+/**
+ * Creates a game the ranks CSV did not include (unranked or new on BGG), from BGG's own data so
+ * the client never decides a game's name. Returns null when BGG doesn't know the game.
+ */
+async function createGameFromBgg(
+  { store, logError }: Deps,
+  gameId: string,
+  fetchGameInfo: FetchGameInfo,
+) {
+  try {
+    const { identity } = await fetchGameInfo(gameId);
+    if (!identity.name) return null;
+    await store.createGame(gameId, {
+      name: identity.name,
+      year: identity.year,
+      isExpansion: identity.isExpansion,
+      minPlayers: null,
+      maxPlayers: null,
+      minPlaytime: null,
+      maxPlaytime: null,
+      rating: null,
+      adjustedRating: null,
+      weight: null,
+      imageUrl: null,
+      imageFileId: null,
+      infoSyncedAt: null,
+      categoryIds: [],
+      mechanicIds: [],
+      designerIds: [],
+      publisherIds: [],
+      artistIds: [],
+    });
+    return await store.getGame(gameId);
+  } catch (error) {
+    logError(`Unable to create game ${gameId} from BGG: ${String(error)}`);
+    return null;
+  }
+}
+
+/**
+ * Loads the game, creating it from BGG if the catalog lacks it, and enriches it from BGG.
+ * Enrichment is best-effort and never fails the action.
+ */
+async function loadSyncedGame(deps: Deps, gameId: string) {
+  const { store, logError } = deps;
+  // A game created here is synced from the same BGG response instead of a second request.
+  let fetched: Promise<GamePageData> | undefined;
+  const fetchGameInfo: FetchGameInfo = (id) => (fetched ??= deps.fetchGameInfo(id));
+  const game =
+    (await store.getGame(gameId)) ?? (await createGameFromBgg(deps, gameId, fetchGameInfo));
   if (!game) return null;
   try {
     if (await syncGameInfoIfMissing(store, game, fetchGameInfo, logError)) {
@@ -309,6 +365,77 @@ async function ensureProfile({ store }: Deps, userId: string): Promise<GtcAction
   return done(userId, !existing);
 }
 
+// ---------------------------------------------------------------- BoardGameGeek collection
+
+/** Collection counts are refetched at most this often, however often the profile is opened. */
+export const BGG_REFRESH_INTERVAL_MS = 60 * 1000;
+
+/** Fetches a collection, turning BGG's answers into results the member can act on. */
+async function loadCollection(deps: Deps, username: string): Promise<CollectionItem[] | Failure> {
+  try {
+    return await deps.fetchCollection(username);
+  } catch (error) {
+    if (error instanceof BggUserNotFoundError) return fail("not_found", error.message);
+    if (error instanceof BggNotReadyError) return fail("conflict", error.message);
+    deps.logError(`BGG collection request for ${username} failed: ${String(error)}`);
+    return fail("internal", "BoardGameGeek isn't answering right now. Try again later.");
+  }
+}
+
+async function saveCounts(deps: Deps, userId: string, username: string, items: CollectionItem[]) {
+  await deps.store.upsertBggAccount(userId, {
+    username,
+    ...summarize(items),
+    syncedAt: deps.now().toISOString(),
+  });
+}
+
+async function setBggUsername(
+  deps: Deps,
+  username: string | null,
+  userId: string,
+): Promise<GtcActionResult> {
+  if (username === null) {
+    await deps.store.deleteBggAccount(userId);
+    return done(userId);
+  }
+  const items = await loadCollection(deps, username);
+  if (!Array.isArray(items)) return items;
+  await saveCounts(deps, userId, username, items);
+  return done(userId);
+}
+
+async function refreshBggCollection(deps: Deps, userId: string): Promise<GtcActionResult> {
+  const account = await deps.store.getBggAccount(userId);
+  if (!account) return fail("not_found", "Link your BoardGameGeek account first.");
+  const syncedAt = account.syncedAt ? new Date(account.syncedAt).getTime() : 0;
+  if (deps.now().getTime() - syncedAt < BGG_REFRESH_INTERVAL_MS) return done(userId);
+  const items = await loadCollection(deps, account.username);
+  if (!Array.isArray(items)) return items;
+  await saveCounts(deps, userId, account.username, items);
+  return done(userId);
+}
+
+async function listBggTrades(deps: Deps, userId: string): Promise<GtcActionResult> {
+  const account = await deps.store.getBggAccount(userId);
+  if (!account) return fail("not_found", "Link your BoardGameGeek account first.");
+  const items = await loadCollection(deps, account.username);
+  if (!Array.isArray(items)) return items;
+  await saveCounts(deps, userId, account.username, items);
+  const listed = await deps.store.listActiveListingGameIds(userId);
+  const trades = tradeItems(items)
+    .map((item) => ({
+      gameId: item.gameId,
+      name: item.name,
+      year: item.year,
+      imageUrl: item.imageUrl,
+      comment: item.comment,
+      alreadyListed: listed.has(item.gameId),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { ok: true, id: userId, trades };
+}
+
 export async function runAction(
   deps: Deps,
   action: ParsedGtcAction,
@@ -343,6 +470,12 @@ export async function runAction(
       await refreshHasUnread(store, conversation.listingId);
       return done(conversation.$id);
     }
+    case "setBggUsername":
+      return setBggUsername(deps, action.username, userId);
+    case "refreshBggCollection":
+      return refreshBggCollection(deps, userId);
+    case "listBggTrades":
+      return listBggTrades(deps, userId);
     case "deleteShop": {
       // Non-admins get 404, not 403, like the legacy requireAdmin.
       if (!(await store.isAdmin(userId))) return fail("not_found", "Not found");
