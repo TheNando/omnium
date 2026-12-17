@@ -127,7 +127,7 @@ export function BrowsePage() {
             <ul class="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
               {listings.map((listing) => (
                 <li key={listing.$id}>
-                  <ListingCard listing={listing} showDescription />
+                  <ListingCard listing={listing} />
                 </li>
               ))}
             </ul>

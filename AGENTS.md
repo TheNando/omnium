@@ -28,6 +28,12 @@ Shared packages export TypeScript source (`"exports": "./src/index.ts"`) and dep
 - Add a new dependency to the catalog first, then to the workspace. Ask before adding or upgrading one.
 - Keep only the root `bun.lock`; delete lockfiles found in workspaces.
 
+## Offline docs
+
+`.agents/vendor/llms/` holds third-party docs snapshots in llms.txt format (see its `README.md` for dates and how to refresh them).
+
+- `bun.llms-full.txt` (~2 MB): full Bun docs. Use it for package-manager questions: workspaces, `catalog:`, `bun.lock`, `bun install` flags, lifecycle scripts. Search it with `grep`; don't read it whole. Bun is only the package manager here: Functions run on `node-22` and apps run in the browser, so don't use `Bun.*` or `bun:*` runtime APIs, and tests use `vp test` (Vitest), not `bun test`.
+
 ## Appwrite
 
 - Appwrite resources (databases, collections/tables, buckets, functions, sites) are defined in the root `appwrite.config.json` and deployed with the Appwrite CLI (`appwrite push`). Change them there, not only in the Console.
