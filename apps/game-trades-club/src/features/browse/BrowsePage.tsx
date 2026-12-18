@@ -8,6 +8,7 @@ import { BrowseHeader } from "./BrowseHeader";
 import { mostCommonPlace } from "../../lib/shops";
 import { browseSubtitle, resultCountText } from "./browseSummary";
 import { FilterSidebar } from "./FilterSidebar";
+import { SortSelect } from "./SortSelect";
 import {
   activeFilterChips,
   emptyGamesFilters,
@@ -37,7 +38,7 @@ export function BrowsePage() {
   const listingFilters = useMemo(() => toListingFilters(filters), [filters]);
   const listingsQuery = useListings(listingFilters);
   // The unfiltered set, for the subtitle and "n of M" count. Shares its cache entry with
-  // `listingsQuery` whenever no filters are active.
+  // `listingsQuery` whenever no filters are active and the sort is the default.
   const totalQuery = useListings({});
   const shopsQuery = useShops();
   const { data: filterOptions } = useFilterOptions();
@@ -49,7 +50,8 @@ export function BrowsePage() {
   const updateFilters = (patch: Partial<GamesFilterState>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
   };
-  const clearFilters = () => setFilters(emptyGamesFilters());
+  // Clearing filters keeps the chosen sort: it is an order, not a filter.
+  const clearFilters = () => setFilters((prev) => ({ ...emptyGamesFilters(), sort: prev.sort }));
 
   const hasFilters = !isEmptyGamesFilters(filters);
   const chips = activeFilterChips(filters, { categories, mechanics });
@@ -66,12 +68,13 @@ export function BrowsePage() {
 
   return (
     <>
-      {/* Issue #22 appends the sort select as a child, next to the search box. */}
       <BrowseHeader
         subtitle={subtitle}
         query={filters.query}
         onQueryChange={(query) => updateFilters({ query })}
-      />
+      >
+        <SortSelect value={filters.sort} onChange={(sort) => updateFilters({ sort })} />
+      </BrowseHeader>
 
       <div class="mx-auto grid max-w-[1280px] items-start gap-8 px-4 pt-9 pb-24 sm:px-6 lg:grid-cols-[minmax(260px,300px)_minmax(0,1fr)] lg:px-8">
         <aside aria-label="Filters">

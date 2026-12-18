@@ -22,6 +22,22 @@ export type WeightBand = (typeof WEIGHT_BANDS)[number];
 /** Minimum BGG rating tokens (`min_rating=` URL param), in display order. */
 export const RATING_TOKENS = [6, 7, 8] as const;
 
+/** A result order. The default, `"newest"`, is left out of the URL; the rest are `sort=` values. */
+export type ListingSort = NonNullable<ListingFilters["sort"]>;
+
+/** The default result order. */
+export const DEFAULT_SORT: ListingSort = "newest";
+
+/** Sort select options, in display order. */
+export const SORT_OPTIONS: { value: ListingSort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "price_asc", label: "Price: low to high" },
+  { value: "price_desc", label: "Price: high to low" },
+  { value: "rating", label: "BGG rating: high to low" },
+];
+
+const SORT_VALUES = SORT_OPTIONS.map((option) => option.value);
+
 /** Token text, also used for the active-filter chips. */
 export const PLAYTIME_LABELS: Record<PlaytimeBand, string> = {
   short: "Under 30 min",
@@ -81,6 +97,8 @@ export type GamesFilterState = {
   weightMax: string;
   minRating: string;
   ratingType: "average" | "adjusted";
+  /** Result order. Not a filter: it gets no chip and does not count toward "has filters". */
+  sort: ListingSort;
 };
 
 function cents(value: string): number | undefined {
@@ -152,6 +170,7 @@ export function emptyGamesFilters(): GamesFilterState {
     weightMax: "",
     minRating: "",
     ratingType: "average",
+    sort: DEFAULT_SORT,
   };
 }
 
@@ -177,10 +196,11 @@ export function gamesFiltersToSearch(state: GamesFilterState): URLSearchParams {
     params.set("min_rating", state.minRating);
     params.set("rating_type", state.ratingType);
   }
+  if (state.sort !== DEFAULT_SORT) params.set("sort", state.sort);
   return params;
 }
 
-/** Reports whether a filter state has no active filters. */
+/** Reports whether a filter state has no active filters. The sort is not a filter. */
 export function isEmptyGamesFilters(state: GamesFilterState): boolean {
   return (
     state.query.trim() === "" &&
@@ -232,6 +252,7 @@ export function parseGamesFiltersFromSearch(search: URLSearchParams): GamesFilte
   state.weightMax = parseNumberInput(search.get("weight_max"));
   state.minRating = parseNumberInput(search.get("min_rating"));
   state.ratingType = search.get("rating_type") === "adjusted" ? "adjusted" : "average";
+  state.sort = parseOneOf(search.get("sort"), SORT_VALUES) || DEFAULT_SORT;
 
   return state;
 }
@@ -267,6 +288,8 @@ export function toListingFilters(state: GamesFilterState): ListingFilters {
     filters.minRating = minRating;
     filters.ratingType = state.ratingType;
   }
+  // Left out for the default so the unfiltered view shares its cache entry with `{}`.
+  if (state.sort !== DEFAULT_SORT) filters.sort = state.sort;
   return filters;
 }
 

@@ -881,6 +881,12 @@
           "orders": ["asc"]
         },
         {
+          "key": "idx_rating",
+          "type": "key",
+          "columns": ["rating"],
+          "orders": ["desc"]
+        },
+        {
           "key": "idx_preferredShopId",
           "type": "key",
           "columns": ["preferredShopId"],

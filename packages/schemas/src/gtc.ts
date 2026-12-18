@@ -238,6 +238,11 @@ export const listingFiltersSchema = z.object({
   weightBelow: z.number().finite().min(0).max(5).optional(),
   minRating: z.number().finite().min(0).max(10).optional(),
   ratingType: z.enum(["average", "adjusted"]).optional(),
+  /**
+   * Result order. Omitted means `"newest"` (most recently listed first). The price sorts and
+   * `"rating"` (BGG rating, high to low; unrated listings last) break ties newest first.
+   */
+  sort: z.enum(["newest", "price_asc", "price_desc", "rating"]).optional(),
 });
 export type ListingFilters = z.infer<typeof listingFiltersSchema>;
 

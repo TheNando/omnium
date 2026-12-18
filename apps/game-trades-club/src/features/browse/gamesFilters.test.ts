@@ -58,6 +58,7 @@ describe("parseGamesFiltersFromSearch", () => {
       weightMax: "",
       minRating: "",
       ratingType: "average",
+      sort: "newest",
     });
   });
 
@@ -452,6 +453,59 @@ describe("filter tokens", () => {
       let cleared = state;
       for (const chip of chips) cleared = { ...cleared, ...chip.clear };
       expect(isEmptyGamesFilters(cleared)).toBe(true);
+    });
+  });
+});
+
+describe("sort", () => {
+  const sorted = (sort: GamesFilterState["sort"]): GamesFilterState => ({
+    ...emptyGamesFilters(),
+    sort,
+  });
+
+  test("defaults to newest first", () => {
+    expect(emptyGamesFilters().sort).toBe("newest");
+    expect(parseGamesFiltersFromSearch(new URLSearchParams()).sort).toBe("newest");
+  });
+
+  test.each(["price_asc", "price_desc", "rating"] as const)("round trips sort=%s", (sort) => {
+    const params = gamesFiltersToSearch(sorted(sort));
+    expect(params.toString()).toBe(`sort=${sort}`);
+    expect(parseGamesFiltersFromSearch(params)).toEqual(sorted(sort));
+  });
+
+  test("leaves the default out of the URL", () => {
+    expect(gamesFiltersToSearch(sorted("newest")).toString()).toBe("");
+  });
+
+  test("ignores unknown sort values", () => {
+    for (const value of ["", "price", "newest", "RATING", "oldest"]) {
+      const params = new URLSearchParams({ sort: value });
+      expect(parseGamesFiltersFromSearch(params).sort).toBe("newest");
+    }
+  });
+
+  test("sits alongside filters in the URL", () => {
+    const state = { ...sorted("price_desc"), query: "catan", players: "4" };
+    expect(parseGamesFiltersFromSearch(gamesFiltersToSearch(state))).toEqual(state);
+  });
+
+  test("is not a filter: no chip, and the state still counts as empty", () => {
+    for (const option of ["price_asc", "price_desc", "rating"] as const) {
+      expect(isEmptyGamesFilters(sorted(option))).toBe(true);
+      expect(activeFilterChips(sorted(option), { categories: [], mechanics: [] })).toEqual([]);
+    }
+  });
+
+  test("toListingFilters sets sort only when it is not the default", () => {
+    expect(toListingFilters(sorted("newest"))).toEqual({});
+    expect(toListingFilters(sorted("price_asc"))).toEqual({ sort: "price_asc" });
+    expect(toListingFilters(sorted("price_desc"))).toEqual({ sort: "price_desc" });
+    expect(toListingFilters(sorted("rating"))).toEqual({ sort: "rating" });
+    expect(toListingFilters({ ...sorted("rating"), minRating: "7" })).toEqual({
+      minRating: 7,
+      ratingType: "average",
+      sort: "rating",
     });
   });
 });

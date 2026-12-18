@@ -78,3 +78,110 @@ describe("listingQueries for the Browse filter tokens", () => {
       expect(gtc.listingQueries(filters).length - 1).toBeLessThanOrEqual(2);
   });
 });
+
+type ParsedQuery = { method: string; attribute?: string; values?: unknown[] };
+const parse = (queries: string[]) => queries.map((query) => JSON.parse(query) as ParsedQuery);
+const orders = (filters: ListingFilters) =>
+  parse(gtc.listingQueries(filters))
+    .filter((query) => query.method.startsWith("order"))
+    .map(({ method, attribute }) => ({ method, attribute }));
+
+describe("listingQueries sort", () => {
+  const newest = { method: "orderDesc", attribute: "$createdAt" };
+
+  test("newest first by default and for sort=newest", () => {
+    expect(orders({})).toEqual([newest]);
+    expect(orders({ sort: "newest" })).toEqual([newest]);
+  });
+
+  test("price low to high, newest first among equal prices", () => {
+    expect(orders({ sort: "price_asc" })).toEqual([
+      { method: "orderAsc", attribute: "price" },
+      newest,
+    ]);
+  });
+
+  test("price high to low, newest first among equal prices", () => {
+    expect(orders({ sort: "price_desc" })).toEqual([
+      { method: "orderDesc", attribute: "price" },
+      newest,
+    ]);
+  });
+
+  test("BGG rating high to low, newest first among equal ratings", () => {
+    expect(orders({ sort: "rating" })).toEqual([
+      { method: "orderDesc", attribute: "rating" },
+      newest,
+    ]);
+  });
+
+  test("the sort comes from the Browse state", () => {
+    expect(
+      orders(toListingFilters({ ...emptyGamesFilters(), sort: "price_desc", query: "catan" })),
+    ).toEqual([{ method: "orderDesc", attribute: "price" }, newest]);
+  });
+
+  test("every filter plus a sort adds at most one query to the unsorted worst case", () => {
+    const everyFilter: ListingFilters = {
+      q: "catan",
+      userId: "user",
+      status: "open",
+      conditions: ["new", "good"],
+      priceMin: 500,
+      priceMax: 5000,
+      yearMin: 2000,
+      yearMax: 2024,
+      players: 4,
+      maxPlayersAtLeast: 6,
+      playtime: 45,
+      minPlaytimeAtMost: 60,
+      maxPlaytimeAtMost: 90,
+      maxPlaytimeAtLeast: 30,
+      categoryIds: [1, 2],
+      mechanicIds: [3],
+      weightMin: 2,
+      weightMax: 4,
+      weightAbove: 0,
+      weightBelow: 3,
+      minRating: 7,
+      ratingType: "average",
+    };
+    const worstCase = gtc.listingQueries(everyFilter).length;
+    for (const sort of ["newest", "price_asc", "price_desc", "rating"] as const) {
+      const queries = gtc.listingQueries({ ...everyFilter, sort });
+      expect(queries.length).toBeLessThanOrEqual(worstCase + 1);
+      // The filters themselves are unchanged by the sort.
+      expect(queries.slice(-(worstCase - 1))).toEqual(gtc.listingQueries(everyFilter).slice(1));
+    }
+  });
+});
+
+describe("unratedLast", () => {
+  const row = (id: string, rating: number | null) => ({ id, rating });
+
+  test("moves null and non-finite ratings after the rated rows, keeping both orders", () => {
+    const rows = [
+      row("a", 8.1),
+      row("b", null),
+      row("c", 7.5),
+      row("d", Number.NaN),
+      row("e", 7.5),
+      row("f", null),
+      row("g", 0),
+    ];
+    expect(gtc.unratedLast(rows).map((r) => r.id)).toEqual(["a", "c", "e", "g", "b", "d", "f"]);
+  });
+
+  test("leaves an all-rated or all-unrated list as it was", () => {
+    const rated = [row("a", 9), row("b", 6)];
+    const unrated = [row("a", null), row("b", null)];
+    expect(gtc.unratedLast(rated)).toEqual(rated);
+    expect(gtc.unratedLast(unrated)).toEqual(unrated);
+  });
+
+  test("does not mutate its input", () => {
+    const rows = [row("a", null), row("b", 7)];
+    gtc.unratedLast(rows);
+    expect(rows.map((r) => r.id)).toEqual(["a", "b"]);
+  });
+});
