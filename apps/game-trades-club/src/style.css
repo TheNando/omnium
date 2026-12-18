@@ -38,10 +38,6 @@
   --color-error: #b8300f;
   --color-error-content: #fbf7f0;
 
-  /* AA-safe text versions of secondary/accent for small text on base-100/base-200. */
-  --color-secondary-strong: #b8300f;
-  --color-accent-strong: #865500;
-
   /* Coin head of the logo mark. */
   --logo-coin: #f6ae2d;
 
@@ -56,9 +52,6 @@
 }
 
 @theme {
-  --color-secondary-strong: var(--color-secondary-strong);
-  --color-accent-strong: var(--color-accent-strong);
-
   /* Orbit palette */
   --color-ink: #262150;
   --color-ink-muted: #57507a;
@@ -154,6 +147,14 @@
     opacity: 0.4;
     pointer-events: none;
   }
+}
+
+/* Stylized street-grid map (landing page pickup shops card): white lines on mint. */
+@utility map-grid {
+  background-color: var(--color-mint);
+  background-image:
+    linear-gradient(#fff 3px, transparent 3px), linear-gradient(90deg, #fff 3px, transparent 3px);
+  background-size: 44px 44px;
 }
 
 /* Hero reveal (HomePage) */
