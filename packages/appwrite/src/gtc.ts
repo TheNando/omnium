@@ -269,16 +269,28 @@ export function listingQueries(filters: ListingFilters): string[] {
     queries.push(Query.lessThanEqual("minPlayers", filters.players));
     queries.push(Query.greaterThanEqual("maxPlayers", filters.players));
   }
+  if (filters.maxPlayersAtLeast !== undefined)
+    queries.push(Query.greaterThanEqual("maxPlayers", filters.maxPlayersAtLeast));
   if (filters.playtime !== undefined) {
     queries.push(Query.lessThanEqual("minPlaytime", filters.playtime));
     queries.push(Query.greaterThanEqual("maxPlaytime", filters.playtime));
   }
+  if (filters.minPlaytimeAtMost !== undefined)
+    queries.push(Query.lessThanEqual("minPlaytime", filters.minPlaytimeAtMost));
+  if (filters.maxPlaytimeAtMost !== undefined)
+    queries.push(Query.lessThanEqual("maxPlaytime", filters.maxPlaytimeAtMost));
+  if (filters.maxPlaytimeAtLeast !== undefined)
+    queries.push(Query.greaterThanEqual("maxPlaytime", filters.maxPlaytimeAtLeast));
   if (filters.categoryIds?.length) queries.push(Query.contains("categoryIds", filters.categoryIds));
   if (filters.mechanicIds?.length) queries.push(Query.contains("mechanicIds", filters.mechanicIds));
   if (filters.weightMin !== undefined)
     queries.push(Query.greaterThanEqual("weight", filters.weightMin));
   if (filters.weightMax !== undefined)
     queries.push(Query.lessThanEqual("weight", filters.weightMax));
+  if (filters.weightAbove !== undefined)
+    queries.push(Query.greaterThan("weight", filters.weightAbove));
+  if (filters.weightBelow !== undefined)
+    queries.push(Query.lessThan("weight", filters.weightBelow));
   if (filters.minRating !== undefined) {
     const column = filters.ratingType === "adjusted" ? "adjustedRating" : "rating";
     queries.push(Query.greaterThanEqual(column, filters.minRating));

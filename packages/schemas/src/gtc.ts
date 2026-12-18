@@ -214,12 +214,28 @@ export const listingFiltersSchema = z.object({
   priceMax: intIn("priceMax", 0, MAX_LISTING_PRICE_CENTS).optional(),
   yearMin: intIn("yearMin", 0, 10_000).optional(),
   yearMax: intIn("yearMax", 0, 10_000).optional(),
+  /** Plays with exactly this many: `minPlayers <= players <= maxPlayers`. */
   players: intIn("players", 1, 100).optional(),
+  /** Plays with at least this many: `maxPlayers >= n` (the "6+ players" token). */
+  maxPlayersAtLeast: intIn("maxPlayersAtLeast", 1, 100).optional(),
+  /** Can be played in this many minutes: `minPlaytime <= playtime <= maxPlaytime`. */
   playtime: intIn("playtime", 1, 10_000).optional(),
+  /** `minPlaytime <= n`: a short session takes n minutes or less. */
+  minPlaytimeAtMost: intIn("minPlaytimeAtMost", 0, 10_000).optional(),
+  /** `maxPlaytime <= n`: even the longest session takes n minutes or less. */
+  maxPlaytimeAtMost: intIn("maxPlaytimeAtMost", 0, 10_000).optional(),
+  /** `maxPlaytime >= n`: a long session takes n minutes or more. */
+  maxPlaytimeAtLeast: intIn("maxPlaytimeAtLeast", 0, 10_000).optional(),
   categoryIds: z.array(z.number().int()).optional(),
   mechanicIds: z.array(z.number().int()).optional(),
+  /** BGG weight, inclusive: `weight >= n`. */
   weightMin: z.number().finite().min(0).max(5).optional(),
+  /** BGG weight, inclusive: `weight <= n`. */
   weightMax: z.number().finite().min(0).max(5).optional(),
+  /** BGG weight, exclusive: `weight > n`. `0` leaves out unrated games (BGG weight 0). */
+  weightAbove: z.number().finite().min(0).max(5).optional(),
+  /** BGG weight, exclusive: `weight < n`, so adjacent complexity bands do not overlap. */
+  weightBelow: z.number().finite().min(0).max(5).optional(),
   minRating: z.number().finite().min(0).max(10).optional(),
   ratingType: z.enum(["average", "adjusted"]).optional(),
 });

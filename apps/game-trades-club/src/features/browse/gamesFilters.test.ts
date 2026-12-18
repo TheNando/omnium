@@ -49,9 +49,11 @@ describe("parseGamesFiltersFromSearch", () => {
       yearMin: "2010",
       yearMax: "2024",
       players: "4",
+      time: "",
       playtime: "60",
       categoryIds: [1, 2],
       mechanicIds: [7],
+      weight: "",
       weightMin: "",
       weightMax: "",
       minRating: "",
@@ -290,5 +292,166 @@ describe("activeFilterChips", () => {
     };
     for (const chip of activeFilterChips(state, context)) state = { ...state, ...chip.clear };
     expect(isEmptyGamesFilters(state)).toBe(true);
+  });
+});
+
+describe("filter tokens", () => {
+  const search = (query: string) => parseGamesFiltersFromSearch(new URLSearchParams(query));
+
+  describe("URL", () => {
+    test.each(["time=short", "time=medium", "time=long"])("round trips %s", (query) => {
+      const state = search(query);
+      expect(state.time).toBe(query.split("=")[1]);
+      expect(gamesFiltersToSearch(state).toString()).toBe(query);
+    });
+
+    test.each(["weight=light", "weight=medium", "weight=heavy"])("round trips %s", (query) => {
+      const state = search(query);
+      expect(state.weight).toBe(query.split("=")[1]);
+      expect(gamesFiltersToSearch(state).toString()).toBe(query);
+    });
+
+    test("round trips the 6+ players token as players=6", () => {
+      const state = search("players=6");
+      expect(state.players).toBe("6");
+      expect(gamesFiltersToSearch(state).toString()).toBe("players=6");
+    });
+
+    test("round trips every token together", () => {
+      const original: GamesFilterState = {
+        ...emptyGamesFilters(),
+        players: "6",
+        time: "medium",
+        weight: "heavy",
+        minRating: "8",
+        ratingType: "adjusted",
+      };
+      expect(parseGamesFiltersFromSearch(gamesFiltersToSearch(original))).toEqual(original);
+    });
+
+    test("ignores unknown token values", () => {
+      expect(search("time=forever&weight=extreme&players=0")).toEqual(emptyGamesFilters());
+      expect(search("time=SHORT&weight=&players=2.5").time).toBe("");
+      expect(search("players=2.5").players).toBe("");
+      expect(search("players=-1").players).toBe("");
+      expect(search("players=101").players).toBe("");
+    });
+
+    test("keeps parsing the legacy playtime and weight range params", () => {
+      const state = search("playtime=45&weight_min=1.5&weight_max=3");
+      expect(state).toMatchObject({ playtime: "45", weightMin: "1.5", weightMax: "3", weight: "" });
+      expect(toListingFilters(state)).toEqual({ playtime: 45, weightMin: 1.5, weightMax: 3 });
+    });
+
+    test("tokens count as active filters", () => {
+      expect(isEmptyGamesFilters({ ...emptyGamesFilters(), time: "short" })).toBe(false);
+      expect(isEmptyGamesFilters({ ...emptyGamesFilters(), weight: "light" })).toBe(false);
+    });
+  });
+
+  describe("toListingFilters", () => {
+    const map = (patch: Partial<GamesFilterState>) =>
+      toListingFilters({ ...emptyGamesFilters(), ...patch });
+
+    test.each([1, 2, 3, 4, 5])("players %i is a player-count range check", (n) => {
+      expect(map({ players: String(n) })).toEqual({ players: n });
+    });
+
+    test("players 6 means 6 or more: maxPlayers >= 6", () => {
+      expect(map({ players: "6" })).toEqual({ maxPlayersAtLeast: 6 });
+    });
+
+    test("playtime tokens", () => {
+      expect(map({ time: "short" })).toEqual({ maxPlaytimeAtLeast: 1, maxPlaytimeAtMost: 30 });
+      expect(map({ time: "medium" })).toEqual({ minPlaytimeAtMost: 60, maxPlaytimeAtLeast: 30 });
+      expect(map({ time: "long" })).toEqual({ maxPlaytimeAtLeast: 60 });
+    });
+
+    test("complexity tokens leave out unrated games and do not overlap", () => {
+      expect(map({ weight: "light" })).toEqual({ weightAbove: 0, weightBelow: 2 });
+      expect(map({ weight: "medium" })).toEqual({ weightMin: 2, weightBelow: 3 });
+      expect(map({ weight: "heavy" })).toEqual({ weightMin: 3 });
+    });
+
+    test("a legacy weight_min combines with the complexity token's lower bound", () => {
+      expect(map({ weight: "medium", weightMin: "2.5" })).toEqual({
+        weightMin: 2.5,
+        weightBelow: 3,
+      });
+      expect(map({ weight: "heavy", weightMin: "1" })).toEqual({ weightMin: 3 });
+      expect(map({ weight: "light", weightMax: "1.5" })).toEqual({
+        weightAbove: 0,
+        weightBelow: 2,
+        weightMax: 1.5,
+      });
+    });
+
+    test.each([6, 7, 8])("rating token %i+", (n) => {
+      expect(map({ minRating: String(n) })).toEqual({ minRating: n, ratingType: "average" });
+      expect(map({ minRating: String(n), ratingType: "adjusted" })).toEqual({
+        minRating: n,
+        ratingType: "adjusted",
+      });
+    });
+
+    test("a playtime token and the legacy playtime param both apply", () => {
+      expect(map({ time: "short", playtime: "20" })).toEqual({
+        maxPlaytimeAtLeast: 1,
+        maxPlaytimeAtMost: 30,
+        playtime: 20,
+      });
+    });
+  });
+
+  describe("chips", () => {
+    const labels = (patch: Partial<GamesFilterState>) =>
+      activeFilterChips(
+        { ...emptyGamesFilters(), ...patch },
+        { categories: [], mechanics: [] },
+      ).map((chip) => chip.label);
+
+    test("labels the players tokens", () => {
+      expect(labels({ players: "1" })).toEqual(["1 player"]);
+      expect(labels({ players: "5" })).toEqual(["5 players"]);
+      expect(labels({ players: "6" })).toEqual(["6+ players"]);
+    });
+
+    test("labels the playtime tokens", () => {
+      expect(labels({ time: "short" })).toEqual(["Under 30 min"]);
+      expect(labels({ time: "medium" })).toEqual(["30–60 min"]);
+      expect(labels({ time: "long" })).toEqual(["60 min+"]);
+    });
+
+    test("labels the complexity tokens", () => {
+      expect(labels({ weight: "light" })).toEqual(["Light"]);
+      expect(labels({ weight: "medium" })).toEqual(["Medium"]);
+      expect(labels({ weight: "heavy" })).toEqual(["Heavy"]);
+    });
+
+    test("labels the rating tokens", () => {
+      expect(labels({ minRating: "8" })).toEqual(["BGG 8+"]);
+    });
+
+    test("token chips sit next to their legacy chips and clear only their own field", () => {
+      const state: GamesFilterState = {
+        ...emptyGamesFilters(),
+        players: "6",
+        time: "long",
+        playtime: "90",
+        weight: "heavy",
+        weightMax: "4",
+      };
+      const chips = activeFilterChips(state, { categories: [], mechanics: [] });
+      expect(chips.map((chip) => [chip.key, chip.label, chip.clear])).toEqual([
+        ["players", "6+ players", { players: "" }],
+        ["time", "60 min+", { time: "" }],
+        ["playtime", "Plays in 90 min", { playtime: "" }],
+        ["complexity", "Heavy", { weight: "" }],
+        ["weight", "Weight up to 4", { weightMin: "", weightMax: "" }],
+      ]);
+      let cleared = state;
+      for (const chip of chips) cleared = { ...cleared, ...chip.clear };
+      expect(isEmptyGamesFilters(cleared)).toBe(true);
+    });
   });
 });
