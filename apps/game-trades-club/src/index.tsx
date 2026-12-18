@@ -3,6 +3,7 @@ import { LocationProvider, Router, Route } from "preact-iso";
 import { configureAppwrite } from "@omnium/appwrite";
 import { QueryClientProvider, createQueryClient } from "@omnium/query";
 
+import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { AddListingPage } from "./features/listings/AddListingPage";
 import { AdminPage } from "./features/admin/AdminPage";
@@ -27,28 +28,31 @@ configureAppwrite({
   projectId: import.meta.env["VITE_APPWRITE_PROJECT_ID"],
 });
 
-/** Renders the application's route hierarchy and persistent header. */
+/** Renders the application's route hierarchy between the persistent header and footer. */
 export function App() {
   return (
     <LocationProvider>
-      <Header />
-      <main>
-        <Router>
-          <Route path="/" component={HomePage} />
-          <Route path="/browse" component={BrowsePage} />
-          <Route path="/listings/:id" component={ListingsPage} />
-          <Route path="/inbox" component={InboxPage} />
-          <Route path="/inbox/:id" component={InboxPage} />
-          <Route path="/users/:id" component={UsersPage} />
-          <Route path="/add-listing" component={AddListingPage} />
-          <Route path="/import/bgg" component={BggImportPage} />
-          <Route path="/shops" component={ShopsPage} />
-          <Route path="/sign-in" component={SignInPage} />
-          <Route path="/admin/shops" component={AdminPage} />
-          <Route path="/admin/ranks" component={RankImportsPage} />
-          <Route default component={NotFoundPage} />
-        </Router>
-      </main>
+      <div class="flex min-h-screen flex-col bg-paper text-ink">
+        <Header />
+        <main id="main" tabIndex={-1} class="flex-1 focus:outline-none">
+          <Router>
+            <Route path="/" component={HomePage} />
+            <Route path="/browse" component={BrowsePage} />
+            <Route path="/listings/:id" component={ListingsPage} />
+            <Route path="/inbox" component={InboxPage} />
+            <Route path="/inbox/:id" component={InboxPage} />
+            <Route path="/users/:id" component={UsersPage} />
+            <Route path="/add-listing" component={AddListingPage} />
+            <Route path="/import/bgg" component={BggImportPage} />
+            <Route path="/shops" component={ShopsPage} />
+            <Route path="/sign-in" component={SignInPage} />
+            <Route path="/admin/shops" component={AdminPage} />
+            <Route path="/admin/ranks" component={RankImportsPage} />
+            <Route default component={NotFoundPage} />
+          </Router>
+        </main>
+        <Footer />
+      </div>
     </LocationProvider>
   );
 }

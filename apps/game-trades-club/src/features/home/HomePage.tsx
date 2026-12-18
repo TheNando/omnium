@@ -108,7 +108,7 @@ export function HomePage() {
       </section>
 
       {/* ── How it works ─────────────────────────────────────────── */}
-      <section id="how-it-works" class="py-20 md:py-28 px-4 md:px-8">
+      <section id="how" class="py-20 md:py-28 px-4 md:px-8">
         <div class="max-w-6xl mx-auto">
           <div class="flex items-end justify-between gap-6 flex-wrap mb-12">
             <div>
