@@ -15,8 +15,7 @@ export function HomePage() {
   return (
     <div class="min-h-screen bg-base-100 text-base-content">
       {/* ── Hero ──────────────────────────────────────────────────── */}
-      <section class="relative overflow-hidden bg-base-200 bg-paper grain">
-        <div class="absolute inset-0 bg-dotgrid opacity-[0.35] pointer-events-none" />
+      <section class="relative overflow-hidden bg-base-200">
         <div class="relative z-10 max-w-6xl mx-auto px-4 md:px-8 pt-16 pb-24 md:py-16 grid lg:grid-cols-12 gap-10 lg:gap-14 items-center">
           <div class="lg:col-span-7 rise-in">
             <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-base-300/80 bg-base-100/70 backdrop-blur text-xs font-medium tracking-wide text-base-content/75">
@@ -29,7 +28,7 @@ export function HomePage() {
               <br />
               Want games?
               <br />
-              <span class="font-display-wonk italic text-primary">Join the club!</span>
+              <span class="italic text-primary">Join the club!</span>
             </h1>
 
             <p class="mt-6 max-w-xl text-lg text-base-content/75 leading-relaxed">
@@ -214,8 +213,7 @@ export function HomePage() {
 
       {/* ── Final CTA ────────────────────────────────────────────── */}
       <section class="px-4 md:px-8 pb-20 md:pb-28">
-        <div class="relative max-w-6xl mx-auto rounded-3xl overflow-hidden bg-primary text-primary-content grain">
-          <div class="absolute inset-0 opacity-25 bg-dotgrid pointer-events-none" />
+        <div class="relative max-w-6xl mx-auto rounded-3xl overflow-hidden bg-primary text-primary-content">
           <div class="relative z-10 px-8 py-14 md:px-14 md:py-20 grid md:grid-cols-[1.4fr_1fr] gap-8 items-center">
             <div>
               <h2 class="font-display text-4xl md:text-5xl font-medium leading-tight">

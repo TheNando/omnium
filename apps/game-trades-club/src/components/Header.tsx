@@ -1,48 +1,16 @@
-import { useEffect, useState } from "preact/hooks";
 import { useLocation } from "preact-iso";
 import { useMe, useSignOut, useUnreadCount } from "@omnium/query";
 import { signInHref } from "../lib/signIn";
 import { LogoMark } from "./LogoMark";
 
-type Theme = "daylight" | "tabletop";
-
-const THEME_KEY = "theme";
-
-function getSavedTheme(): Theme {
-  if (typeof window === "undefined") return "daylight";
-
-  const saved = localStorage.getItem(THEME_KEY);
-  if (saved === "tabletop" || saved === "night") return "tabletop";
-  if (saved === "daylight" || saved === "light") return "daylight";
-
-  const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-  return prefersDark ? "tabletop" : "daylight";
-}
-
-/** Renders the site header, account controls, and theme toggle. */
+/** Renders the site header, navigation, and account controls. */
 export function Header() {
-  const [theme, setTheme] = useState<Theme>("daylight");
   const { data: user, isPending: loadingUser } = useMe();
   const unreadCount = useUnreadCount();
   const signOut = useSignOut();
   const { url } = useLocation();
 
-  useEffect(() => {
-    const initialTheme = getSavedTheme();
-    setTheme(initialTheme);
-    document.documentElement.setAttribute("data-theme", initialTheme);
-  }, []);
-
-  const toggleTheme = () => {
-    const nextTheme: Theme = theme === "daylight" ? "tabletop" : "daylight";
-    setTheme(nextTheme);
-    document.documentElement.setAttribute("data-theme", nextTheme);
-    localStorage.setItem(THEME_KEY, nextTheme);
-  };
-
   const logout = () => signOut.mutate();
-
-  const isDark = theme === "tabletop";
 
   return (
     <header class="sticky top-0 z-30 backdrop-blur-md bg-base-100/85 border-b border-base-300/70">
@@ -92,33 +60,6 @@ export function Header() {
         </nav>
 
         <div class="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-base-300 hover:bg-base-200 transition-colors"
-            aria-label={isDark ? "Switch to daylight theme" : "Switch to tabletop theme"}
-            title={isDark ? "Switch to daylight" : "Switch to tabletop"}
-          >
-            {isDark ? (
-              <svg
-                viewBox="0 0 24 24"
-                class="w-4.5 h-4.5 fill-none stroke-current"
-                stroke-width="1.6"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="4" />
-                <path
-                  stroke-linecap="round"
-                  d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"
-                />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" class="w-4.5 h-4.5 fill-current" aria-hidden="true">
-                <path d="M20.5 14.2A8 8 0 0 1 9.8 3.5a.6.6 0 0 0-.8-.7 9.5 9.5 0 1 0 12.2 12.2.6.6 0 0 0-.7-.8Z" />
-              </svg>
-            )}
-          </button>
-
           {loadingUser ? (
             <span class="text-xs text-base-content/60 px-2 hidden sm:inline">Checking…</span>
           ) : user ? (

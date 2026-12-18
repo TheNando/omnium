@@ -214,7 +214,7 @@ function MiniCard({
         {/* Card back, shown while the front is turned away */}
         <div
           aria-hidden="true"
-          class="flip-face flip-back absolute inset-0 rounded-2xl border border-base-300 bg-primary bg-dotgrid shadow-lg"
+          class="flip-face flip-back absolute inset-0 rounded-2xl border border-base-300 bg-primary shadow-lg"
         />
       </div>
     </div>

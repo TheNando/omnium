@@ -45,8 +45,7 @@ export function BggImportPage() {
 
   return (
     <div class="min-h-screen bg-base-100 text-base-content">
-      <section class="relative overflow-hidden border-b border-base-300 bg-base-200 bg-paper">
-        <div class="absolute inset-0 bg-dotgrid opacity-[0.25] pointer-events-none" />
+      <section class="relative overflow-hidden border-b border-base-300 bg-base-200">
         <div class="relative z-10 max-w-5xl mx-auto px-4 md:px-8 pt-14 pb-10">
           <p class="text-xs uppercase tracking-[0.22em] text-primary/80 font-semibold">
             BoardGameGeek import

@@ -17,6 +17,9 @@ import { SignInPage } from "./features/auth/SignInPage";
 import { UsersPage } from "./features/users/UsersPage";
 import { NotFoundPage } from "./features/NotFoundPage";
 
+// Self-hosted fonts: Bricolage Grotesque with opsz + wght axes, Inter with wght.
+import "@fontsource-variable/bricolage-grotesque/opsz.css";
+import "@fontsource-variable/inter";
 import "./style.css";
 
 configureAppwrite({

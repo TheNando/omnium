@@ -4,213 +4,159 @@
   themes: false;
 }
 
+/* Orbit: the only theme. Light only.
+   Text contrast (WCAG AA, 4.5:1) holds for ink, ink-muted and flame-strong on paper/surface,
+   and for paper, surface, sun, mint and sea on ink. Flame (#E8401C) is 3.3–3.8:1 against
+   everything, so use it for large text (24px+, or 19px+ bold), fills and decor only; use
+   flame-strong (#B8300F) for small red text. */
 @plugin "daisyui/theme" {
-  name: "daylight";
+  name: "orbit";
   default: true;
   prefersdark: false;
   color-scheme: light;
 
-  --color-base-100: oklch(99% 0.006 85);
-  --color-base-200: oklch(96.5% 0.014 85);
-  --color-base-300: oklch(91% 0.023 80);
-  --color-base-content: oklch(24% 0.025 60);
+  --color-base-100: #f1e8db;
+  --color-base-200: #fbf7f0;
+  --color-base-300: #e3d6c3;
+  --color-base-content: #262150;
 
-  --color-primary: oklch(58% 0.145 35);
-  --color-primary-content: oklch(99% 0.006 80);
-  --color-secondary: oklch(72% 0.12 155);
-  --color-secondary-content: oklch(24% 0.04 155);
-  --color-accent: oklch(82% 0.15 85);
-  --color-accent-content: oklch(26% 0.045 65);
-  --color-neutral: oklch(28% 0.022 60);
-  --color-neutral-content: oklch(96% 0.012 80);
+  --color-primary: #262150;
+  --color-primary-content: #fbf7f0;
+  --color-secondary: #e8401c;
+  --color-secondary-content: #262150;
+  --color-accent: #f6ae2d;
+  --color-accent-content: #262150;
+  --color-neutral: #262150;
+  --color-neutral-content: #f1e8db;
 
-  --color-info: oklch(83% 0.075 230);
-  --color-info-content: oklch(27% 0.045 230);
-  --color-success: oklch(58% 0.13 145);
-  --color-success-content: oklch(98% 0.01 145);
-  --color-warning: oklch(75% 0.15 70);
-  --color-warning-content: oklch(22% 0.04 60);
-  --color-error: oklch(58% 0.18 25);
-  --color-error-content: oklch(98% 0.01 25);
-  --color-secondary-strong: oklch(43% 0.09 155);
-  --color-accent-strong: oklch(50% 0.11 75);
-  /* Coin head of the logo mark: gold on the terracotta tile. */
-  --logo-coin: var(--color-accent);
+  --color-info: #17bfb1;
+  --color-info-content: #262150;
+  --color-success: #8ee0b5;
+  --color-success-content: #262150;
+  --color-warning: #f6ae2d;
+  --color-warning-content: #262150;
+  --color-error: #b8300f;
+  --color-error-content: #fbf7f0;
 
-  --radius-selector: 0.75rem;
-  --radius-field: 0.625rem;
-  --radius-box: 1.125rem;
+  /* AA-safe text versions of secondary/accent for small text on base-100/base-200. */
+  --color-secondary-strong: #b8300f;
+  --color-accent-strong: #865500;
+
+  /* Coin head of the logo mark. */
+  --logo-coin: #f6ae2d;
+
+  --radius-selector: 2rem;
+  --radius-field: 0.75rem;
+  --radius-box: 0.875rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 1;
-  --noise: 0;
-}
-
-@plugin "daisyui/theme" {
-  name: "tabletop";
-  prefersdark: true;
-  color-scheme: dark;
-
-  /* Warm charcoal palette.
-     base-100 = page background (#171918)
-     base-200 = cards and navigation (#222623)
-     base-300 = borders and dividers (#414B43) */
-  --color-base-100: #0e1829;
-  --color-base-200: #152333;
-  --color-base-300: #414b43;
-  --color-base-content: #f2f0e8;
-
-  /* Primary: golden amber, charcoal text on top */
-  --color-primary: #e9b65b;
-  --color-primary-content: #171918;
-  /* Secondary: soft sage (available, successful trades, reputation) */
-  --color-secondary: #9bc5a3;
-  --color-secondary-content: #171918;
-  --color-accent: #e9b65b;
-  --color-accent-content: #171918;
-  /* Neutral: muted evergreen, raised surfaces */
-  --color-neutral: #2d342f;
-  --color-neutral-content: #f2f0e8;
-
-  --color-info: #8fb8d9;
-  --color-info-content: #171918;
-  --color-success: #9bc5a3;
-  --color-success-content: #171918;
-  --color-warning: #e9b65b;
-  --color-warning-content: #171918;
-  --color-error: #f28d82;
-  --color-error-content: #171918;
-  --color-secondary-strong: #9bc5a3;
-  --color-accent-strong: #e9b65b;
-  /* Coin head of the logo mark: same dark as the meeple on the amber tile. */
-  --logo-coin: var(--color-primary-content);
-
-  --radius-selector: 0.75rem;
-  --radius-field: 0.625rem;
-  --radius-box: 1.125rem;
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 1;
+  --border: 2px;
+  --depth: 0;
   --noise: 0;
 }
 
 @theme {
   --color-secondary-strong: var(--color-secondary-strong);
   --color-accent-strong: var(--color-accent-strong);
-  --font-display: "Fraunces", ui-serif, Georgia, "Times New Roman", serif;
-  --font-sans: "Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Orbit palette */
+  --color-ink: #262150;
+  --color-ink-muted: #57507a;
+  --color-paper: #f1e8db;
+  --color-surface: #fbf7f0;
+  --color-line: #e3d6c3;
+  --color-flame: #e8401c;
+  --color-flame-strong: #b8300f;
+  --color-sun: #f6ae2d;
+  --color-mint: #8ee0b5;
+  --color-sea: #17bfb1;
+
+  --font-display:
+    "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans:
+    "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Hard offset shadows. Recolor with a shadow color utility, e.g. `shadow-hard shadow-flame`.
+     Pair with `border-2 border-ink` for the Orbit 2px ink outline. */
+  --shadow-hard-sm: 3px 3px 0 0 #262150;
+  --shadow-hard: 4px 4px 0 0 #262150;
+  --shadow-hard-lg: 6px 6px 0 0 #262150;
+  --shadow-hard-xl: 8px 8px 0 0 #262150;
 }
 
-html,
-body,
-#app {
-  min-height: 100%;
+@layer base {
+  html,
+  body,
+  #app {
+    min-height: 100%;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  /* Adds Bricolage's tracking to the `font-display` utility; `tracking-*` still wins. */
+  .font-display {
+    font-optical-sizing: auto;
+    letter-spacing: -0.02em;
+  }
+
+  /* Visible keyboard focus for every interactive element. Flame keeps 3:1 against both
+     paper (3.3:1) and ink (3.7:1) backgrounds. */
+  :focus-visible {
+    outline: 3px solid var(--color-flame);
+    outline-offset: 3px;
+  }
 }
 
-html {
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+/* Hover lift for cards and buttons: moves up-left and grows a 6px ink shadow.
+   Keyboard focus gets the same lift. */
+@utility lift {
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0 0 var(--color-ink);
+  }
 }
 
-body {
-  margin: 0;
-  font-family: var(--font-sans);
-  font-feature-settings: "ss01", "cv11";
+/* Halftone dot pattern. Sun by default; recolor with `dots-<color>` (e.g. `dots-mint`). */
+@utility dots {
+  background-image: radial-gradient(var(--dots-color, var(--color-sun)) 2.2px, transparent 2.7px);
+  background-size: 12px 12px;
 }
 
-.font-display {
-  font-family: var(--font-display);
-  font-optical-sizing: auto;
-  font-variation-settings:
-    "SOFT" 50,
-    "WONK" 0;
-  letter-spacing: -0.015em;
+@utility dots-* {
+  --dots-color: --value(--color-*);
 }
 
-.font-display-wonk {
-  font-family: var(--font-display);
-  font-optical-sizing: auto;
-  font-variation-settings:
-    "SOFT" 100,
-    "WONK" 1;
+/* Halftone circle in the bottom-right corner of a card cover, drawn in currentColor.
+   The element needs `relative overflow-hidden` (or another positioned context). */
+@utility halftone-circle {
+  &::after {
+    content: "";
+    position: absolute;
+    right: -20px;
+    bottom: -20px;
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    background-image: radial-gradient(currentColor 2.2px, transparent 2.7px);
+    background-size: 11px 11px;
+    opacity: 0.4;
+    pointer-events: none;
+  }
 }
 
-/* Atmospheric warm wash for hero sections */
-.bg-paper {
-  background-image:
-    radial-gradient(
-      ellipse 70% 55% at 15% -10%,
-      color-mix(in oklch, var(--color-primary) 22%, transparent),
-      transparent 60%
-    ),
-    radial-gradient(
-      ellipse 60% 50% at 110% 20%,
-      color-mix(in oklch, var(--color-accent) 20%, transparent),
-      transparent 60%
-    ),
-    radial-gradient(
-      ellipse 80% 60% at 50% 120%,
-      color-mix(in oklch, var(--color-secondary) 18%, transparent),
-      transparent 60%
-    );
-}
-
-/* Tabletop dot grid */
-.bg-dotgrid {
-  background-image: radial-gradient(
-    color-mix(in oklch, var(--color-base-content) 14%, transparent) 1px,
-    transparent 1.4px
-  );
-  background-size: 22px 22px;
-  background-position: 0 0;
-}
-
-/* Hairline ruled-paper lines */
-.bg-ruled {
-  background-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent calc(2rem - 1px),
-    color-mix(in oklch, var(--color-base-content) 8%, transparent) calc(2rem - 1px),
-    color-mix(in oklch, var(--color-base-content) 8%, transparent) 2rem
-  );
-  background-size: 100% 2rem;
-}
-
-/* Subtle grain overlay (place on a relative parent) */
-.grain {
-  position: relative;
-  isolation: isolate;
-}
-
-.grain::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.35;
-  mix-blend-mode: soft-light;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-}
-
-/* A friendly underline used for inline emphasis */
-.deco-underline {
-  background-image: linear-gradient(
-    to right,
-    color-mix(in oklch, var(--color-accent) 60%, transparent),
-    color-mix(in oklch, var(--color-primary) 70%, transparent)
-  );
-  background-repeat: no-repeat;
-  background-size: 100% 0.32em;
-  background-position: 0 88%;
-  padding: 0 0.05em;
-}
-
-/* Animated reveal used on hero */
+/* Hero reveal (HomePage) */
 @keyframes rise-in {
   from {
     opacity: 0;
@@ -227,6 +173,7 @@ body {
   animation: rise-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
+/* Hero card float (HeroStack) */
 @keyframes float-y {
   0%,
   100% {
@@ -328,17 +275,17 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise-in,
-  .float-y,
-  .hover-float,
-  .spin,
-  .flip,
-  .card-spin-cw,
-  .card-spin-ccw {
-    animation: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 
-  .card-accent-transition {
-    transition: none !important;
+  .lift:hover,
+  .lift:focus-visible {
+    transform: none;
   }
 }

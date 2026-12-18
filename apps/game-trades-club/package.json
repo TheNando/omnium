@@ -10,6 +10,8 @@
     "test": "vp test"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
     "@omnium/appwrite": "workspace:*",
     "@omnium/query": "workspace:*",
     "@omnium/schemas": "workspace:*",
