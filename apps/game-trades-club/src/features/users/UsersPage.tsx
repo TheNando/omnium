@@ -190,9 +190,9 @@ function ListingsSection({ title, emptyLabel, listings }: ListingsSectionProps) 
         </div>
       ) : (
         <ul class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {listings.map((listing) => (
+          {listings.map((listing, i) => (
             <li key={listing.$id}>
-              <ListingCard listing={listing} />
+              <ListingCard listing={listing} index={i} />
             </li>
           ))}
         </ul>

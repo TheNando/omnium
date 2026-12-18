@@ -1,0 +1,119 @@
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { cleanup, render, screen } from "@testing-library/preact";
+
+vi.mock("@omnium/appwrite", () => ({
+  gtc: {
+    listingThumbUrl: (id: string) => `https://img.test/listing/${id}`,
+    gameThumbUrl: (id: string) => `https://img.test/game/${id}`,
+  },
+}));
+
+const { ListingCard } = await import("./ListingCard");
+type ListingCardData = import("./ListingCard").ListingCardData;
+
+const base: ListingCardData = {
+  $id: "l1",
+  gameName: "Catan",
+  rating: 7.84,
+  coverImageId: null,
+  gameImageFileId: null,
+  condition: "like_new",
+  price: 2000,
+  status: "open",
+  hasUnread: null,
+  minPlayers: 3,
+  maxPlayers: 4,
+  minPlaytime: 60,
+  maxPlaytime: 120,
+  weight: 2.3,
+};
+
+const renderCard = (overrides: Partial<ListingCardData> = {}, index?: number) =>
+  render(<ListingCard listing={{ ...base, ...overrides }} index={index} />);
+
+describe("<ListingCard />", () => {
+  afterEach(() => cleanup());
+
+  test("links to the listing and shows the name, price, rating and stats", () => {
+    renderCard();
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("href")).toBe("/listings/l1");
+    expect(screen.getByRole("heading", { level: 3, name: "Catan" })).toBeTruthy();
+    expect(screen.getByText("$20")).toBeTruthy();
+    expect(screen.getByTitle("BoardGameGeek rating").textContent).toBe("BGG 7.8");
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Players: 3–4",
+      "Playtime: 60–120 min",
+      "Complexity: Medium",
+    ]);
+  });
+
+  test("without an image, shows the hidden initial and no img", () => {
+    const { container } = renderCard();
+    expect(container.querySelector("img")).toBeNull();
+    const initial = screen.getByText("C");
+    expect(initial.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  test("prefers the listing photo over the game image", () => {
+    const { container } = renderCard({ coverImageId: "c1", gameImageFileId: "g1" });
+    const img = container.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("https://img.test/listing/c1");
+    expect(img.getAttribute("alt")).toBe("");
+    expect(screen.queryByText("C")).toBeNull();
+  });
+
+  test("falls back to the game image", () => {
+    const { container } = renderCard({ gameImageFileId: "g1" });
+    expect(container.querySelector("img")!.getAttribute("src")).toBe("https://img.test/game/g1");
+  });
+
+  test("hides the rating badge when there is no rating", () => {
+    renderCard({ rating: null });
+    expect(screen.queryByTitle("BoardGameGeek rating")).toBeNull();
+  });
+
+  test("omits missing stats and the whole row when all are missing", () => {
+    renderCard({ minPlayers: null, maxPlayers: null, weight: 0 });
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Playtime: 60–120 min",
+      "Complexity: Unrated",
+    ]);
+    cleanup();
+
+    renderCard({
+      minPlayers: null,
+      maxPlayers: null,
+      minPlaytime: null,
+      maxPlaytime: null,
+      weight: null,
+    });
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  test("shows status and unread badges only when relevant", () => {
+    renderCard();
+    expect(screen.getByText("Like New")).toBeTruthy();
+    expect(screen.queryByText("Pending")).toBeNull();
+    expect(screen.queryByText("Unread")).toBeNull();
+    cleanup();
+
+    renderCard({ status: "pending", hasUnread: true });
+    expect(screen.getByText("Pending")).toBeTruthy();
+    expect(screen.getByTitle("Unread messages").textContent).toBe("Unread");
+  });
+
+  test("cycles the cover color by index", () => {
+    const coverClass = (index: number) => {
+      const { container } = renderCard({}, index);
+      const cls = container.querySelector(".halftone-circle")!.className;
+      cleanup();
+      return cls;
+    };
+    expect(coverClass(0)).toContain("bg-flame");
+    expect(coverClass(1)).toContain("bg-sun");
+    expect(coverClass(2)).toContain("bg-ink text-sun");
+    expect(coverClass(3)).toContain("bg-sea");
+    expect(coverClass(4)).toContain("bg-flame");
+  });
+});
