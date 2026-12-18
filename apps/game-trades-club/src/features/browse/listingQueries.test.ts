@@ -59,6 +59,12 @@ describe("listingQueries for the Browse filter tokens", () => {
     ]);
   });
 
+  test("pickup shop is one equal query on preferredShopId", () => {
+    expect(queriesFor({ shopId: "shop_1" })).toEqual([
+      { method: "equal", attribute: "preferredShopId", values: ["shop_1"] },
+    ]);
+  });
+
   test("rating tokens pick the rating column", () => {
     expect(queriesFor({ minRating: "7" })).toEqual([
       { method: "greaterThanEqual", attribute: "rating", values: [7] },
@@ -126,6 +132,7 @@ describe("listingQueries sort", () => {
       q: "catan",
       userId: "user",
       status: "open",
+      preferredShopId: "shop_1",
       conditions: ["new", "good"],
       priceMin: 500,
       priceMax: 5000,

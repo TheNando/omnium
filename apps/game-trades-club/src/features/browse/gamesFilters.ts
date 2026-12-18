@@ -97,9 +97,22 @@ export type GamesFilterState = {
   weightMax: string;
   minRating: string;
   ratingType: "average" | "adjusted";
+  /** Preferred pickup shop's id (`shop=` URL param); "" means any shop. */
+  shopId: string;
   /** Result order. Not a filter: it gets no chip and does not count toward "has filters". */
   sort: ListingSort;
 };
+
+/** What the shop filter needs to know about a shop. */
+export type ShopOption = { $id: string; name: string; city?: string };
+
+/** Characters and length an Appwrite id can have. Other `shop=` values are ignored. */
+const SHOP_ID_PATTERN = /^[A-Za-z0-9._-]{1,36}$/;
+
+function parseShopId(value: string | null): string {
+  const trimmed = value?.trim() ?? "";
+  return SHOP_ID_PATTERN.test(trimmed) ? trimmed : "";
+}
 
 function cents(value: string): number | undefined {
   const parsed = num(value);
@@ -170,6 +183,7 @@ export function emptyGamesFilters(): GamesFilterState {
     weightMax: "",
     minRating: "",
     ratingType: "average",
+    shopId: "",
     sort: DEFAULT_SORT,
   };
 }
@@ -196,6 +210,7 @@ export function gamesFiltersToSearch(state: GamesFilterState): URLSearchParams {
     params.set("min_rating", state.minRating);
     params.set("rating_type", state.ratingType);
   }
+  if (state.shopId !== "") params.set("shop", state.shopId);
   if (state.sort !== DEFAULT_SORT) params.set("sort", state.sort);
   return params;
 }
@@ -217,7 +232,8 @@ export function isEmptyGamesFilters(state: GamesFilterState): boolean {
     state.weight === "" &&
     state.weightMin === "" &&
     state.weightMax === "" &&
-    state.minRating === ""
+    state.minRating === "" &&
+    state.shopId === ""
   );
 }
 
@@ -252,6 +268,7 @@ export function parseGamesFiltersFromSearch(search: URLSearchParams): GamesFilte
   state.weightMax = parseNumberInput(search.get("weight_max"));
   state.minRating = parseNumberInput(search.get("min_rating"));
   state.ratingType = search.get("rating_type") === "adjusted" ? "adjusted" : "average";
+  state.shopId = parseShopId(search.get("shop"));
   state.sort = parseOneOf(search.get("sort"), SORT_VALUES) || DEFAULT_SORT;
 
   return state;
@@ -288,6 +305,7 @@ export function toListingFilters(state: GamesFilterState): ListingFilters {
     filters.minRating = minRating;
     filters.ratingType = state.ratingType;
   }
+  if (state.shopId !== "") filters.preferredShopId = state.shopId;
   // Left out for the default so the unfiltered view shares its cache entry with `{}`.
   if (state.sort !== DEFAULT_SORT) filters.sort = state.sort;
   return filters;
@@ -301,10 +319,12 @@ export type FilterChip = {
   clear: Partial<GamesFilterState>;
 };
 
-/** Names for the taxonomy ids in the filter state. */
+/** Names for the ids in the filter state. */
 export type FilterChipContext = {
   categories: TaxonomyOption[];
   mechanics: TaxonomyOption[];
+  /** Missing or still loading: the shop chip falls back to "Pickup shop". */
+  shops?: Pick<ShopOption, "$id" | "name">[];
 };
 
 type ChipBuilder = (state: GamesFilterState, context: FilterChipContext) => FilterChip[];
@@ -441,6 +461,13 @@ const CHIP_BUILDERS: ChipBuilder[] = [
       state.minRating,
       (n) => `${state.ratingType === "adjusted" ? "Adjusted BGG" : "BGG"} ${n}+`,
     ),
+  (state, { shops = [] }) => {
+    if (state.shopId === "") return [];
+    const name = shops.find((shop) => shop.$id === state.shopId)?.name;
+    return [
+      { key: "shop", label: name ? `Pickup at ${name}` : "Pickup shop", clear: { shopId: "" } },
+    ];
+  },
 ];
 
 /** Lists a removable chip for every active filter, in display order. */

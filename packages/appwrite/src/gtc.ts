@@ -268,6 +268,8 @@ export function listingQueries(filters: ListingFilters): string[] {
   const queries = sortQueries(filters.sort);
   if (filters.userId) queries.push(Query.equal("userId", [filters.userId]));
   if (filters.status) queries.push(Query.equal("status", [filters.status]));
+  if (filters.preferredShopId)
+    queries.push(Query.equal("preferredShopId", [filters.preferredShopId]));
   if (filters.q) {
     queries.push(
       Query.or([Query.contains("gameName", filters.q), Query.contains("description", filters.q)]),

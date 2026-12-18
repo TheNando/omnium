@@ -209,6 +209,8 @@ export const listingFiltersSchema = z.object({
   q: z.string().trim().max(200).optional(),
   userId: z.string().trim().min(1).max(MAX_IDENTIFIER_LENGTH).optional(),
   status: listingStatusSchema.optional(),
+  /** Only listings whose seller prefers this pickup shop: `preferredShopId == id`. */
+  preferredShopId: z.string().trim().min(1).max(MAX_IDENTIFIER_LENGTH).optional(),
   conditions: z.array(conditionSchema).optional(),
   priceMin: intIn("priceMin", 0, MAX_LISTING_PRICE_CENTS).optional(),
   priceMax: intIn("priceMax", 0, MAX_LISTING_PRICE_CENTS).optional(),

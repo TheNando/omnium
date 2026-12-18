@@ -58,6 +58,7 @@ describe("parseGamesFiltersFromSearch", () => {
       weightMax: "",
       minRating: "",
       ratingType: "average",
+      shopId: "",
       sort: "newest",
     });
   });
@@ -507,5 +508,65 @@ describe("sort", () => {
       ratingType: "average",
       sort: "rating",
     });
+  });
+});
+
+describe("pickup shop", () => {
+  const search = (query: string) => parseGamesFiltersFromSearch(new URLSearchParams(query));
+  const shops = [
+    { $id: "shop_1", name: "The Printed Meeple" },
+    { $id: "shop_2", name: "Dice Tower" },
+  ];
+  const shopChips = (shopId: string, context: Parameters<typeof activeFilterChips>[1]) =>
+    activeFilterChips({ ...emptyGamesFilters(), shopId }, context);
+
+  test("defaults to any shop", () => {
+    expect(emptyGamesFilters().shopId).toBe("");
+    expect(search("").shopId).toBe("");
+    expect(gamesFiltersToSearch(emptyGamesFilters()).has("shop")).toBe(false);
+  });
+
+  test("round trips through the shop= URL param, trimmed", () => {
+    const state = search("shop=%20shop_1%20");
+    expect(state.shopId).toBe("shop_1");
+    expect(gamesFiltersToSearch(state).toString()).toBe("shop=shop_1");
+    expect(search(gamesFiltersToSearch(state).toString())).toEqual(state);
+    expect(search("shop=6578a1b2c3d4e5f6a7b8").shopId).toBe("6578a1b2c3d4e5f6a7b8");
+  });
+
+  test("ignores values that cannot be Appwrite ids", () => {
+    for (const value of ["", "   ", "a b", "shop/1", "<script>", "x".repeat(37), "%E2%9C%93"])
+      expect(search(`shop=${value}`).shopId).toBe("");
+    expect(search(`shop=${"x".repeat(36)}`).shopId).toBe("x".repeat(36));
+  });
+
+  test("counts as an active filter", () => {
+    expect(isEmptyGamesFilters({ ...emptyGamesFilters(), shopId: "shop_1" })).toBe(false);
+  });
+
+  test("toListingFilters sets preferredShopId only when a shop is chosen", () => {
+    expect(toListingFilters({ ...emptyGamesFilters(), shopId: "shop_1" })).toEqual({
+      preferredShopId: "shop_1",
+    });
+    expect(toListingFilters(emptyGamesFilters())).not.toHaveProperty("preferredShopId");
+  });
+
+  test("chip names a known shop and clears the shop", () => {
+    expect(shopChips("shop_1", { categories: [], mechanics: [], shops })).toEqual([
+      { key: "shop", label: "Pickup at The Printed Meeple", clear: { shopId: "" } },
+    ]);
+  });
+
+  test('chip falls back to "Pickup shop" for an unknown shop or while shops load', () => {
+    expect(
+      shopChips("gone", { categories: [], mechanics: [], shops }).map((chip) => chip.label),
+    ).toEqual(["Pickup shop"]);
+    expect(
+      shopChips("shop_1", { categories: [], mechanics: [] }).map((chip) => chip.label),
+    ).toEqual(["Pickup shop"]);
+  });
+
+  test("no chip for any shop", () => {
+    expect(shopChips("", { categories: [], mechanics: [], shops })).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 import { CONDITION_OPTIONS, type TaxonomyOption } from "@omnium/schemas";
 import type { ComponentChildren } from "preact";
-import { useEffect, useId, useState } from "preact/hooks";
+import { useEffect, useId, useMemo, useState } from "preact/hooks";
 import { ToggleToken, cx } from "../../components/ui";
 import { toggleInList } from "../../lib/array";
 import {
@@ -13,12 +13,17 @@ import {
   WEIGHT_LABELS,
   type GamesFilterState,
   type PlaytimeBand,
+  type ShopOption,
 } from "./gamesFilters";
 
 type Props = {
   filters: GamesFilterState;
   categories: TaxonomyOption[];
   mechanics: TaxonomyOption[];
+  /** Pickup shops to filter by. Empty hides the group unless one is already selected. */
+  shops: ShopOption[];
+  /** Whether the shops are still loading. */
+  shopsPending?: boolean;
   hasFilters: boolean;
   onChange: (patch: Partial<GamesFilterState>) => void;
   onClear: () => void;
@@ -46,6 +51,8 @@ export function FilterSidebar({
   filters,
   categories,
   mechanics,
+  shops,
+  shopsPending = false,
   hasFilters,
   onChange,
   onClear,
@@ -150,8 +157,12 @@ export function FilterSidebar({
         ))}
       </FilterGroup>
 
-      {/* Issue #23: the "Pickup shop" radio group goes here, as a FilterGroup with
-          legend "Pickup shop" ("Any shop" plus one radio per shop), class "mt-[18px]". */}
+      <ShopRadios
+        shops={shops}
+        pending={shopsPending}
+        selected={filters.shopId}
+        onSelect={(shopId) => onChange({ shopId })}
+      />
 
       <div class="mt-3.5 border-t-2 border-line">
         <Collapsible title="BGG rating" active={filters.minRating !== ""}>
@@ -336,6 +347,52 @@ function Collapsible({ title, active, children }: CollapsibleProps) {
       </summary>
       <div class="pb-3.5">{children}</div>
     </details>
+  );
+}
+
+type ShopRadiosProps = {
+  shops: ShopOption[];
+  pending: boolean;
+  /** The selected shop's id, or "" for any shop. */
+  selected: string;
+  onSelect: (shopId: string) => void;
+};
+
+/**
+ * "Any shop" plus one radio per shop, by name. A selected id missing from the list (a deleted
+ * shop, or a stale link) still gets a checked "Selected shop" radio so it can be cleared.
+ */
+function ShopRadios({ shops, pending, selected, onSelect }: ShopRadiosProps) {
+  const name = useId();
+  const sorted = useMemo(() => [...shops].sort((a, b) => a.name.localeCompare(b.name)), [shops]);
+  const options: ShopOption[] =
+    selected !== "" && !pending && !shops.some((shop) => shop.$id === selected)
+      ? [...sorted, { $id: selected, name: "Selected shop" }]
+      : sorted;
+
+  if (!pending && options.length === 0) return null;
+  return (
+    <FilterGroup legend="Pickup shop" class="mt-[18px]" legendClass="mb-1.5">
+      {pending ? (
+        <p class="m-0 py-1.5 text-[15px] text-ink-muted">Loading shops…</p>
+      ) : (
+        [{ $id: "", name: "Any shop" } as ShopOption, ...options].map((shop) => (
+          <label key={shop.$id} class={cx(CHECK_LABEL_CLASS, "py-1.5")}>
+            <input
+              type="radio"
+              name={name}
+              class={CHECKBOX_CLASS}
+              checked={selected === shop.$id}
+              onChange={() => onSelect(shop.$id)}
+            />
+            <span class="min-w-0">
+              {shop.name}
+              {shop.city ? <span class="text-ink-muted"> · {shop.city}</span> : null}
+            </span>
+          </label>
+        ))
+      )}
+    </FilterGroup>
   );
 }
 

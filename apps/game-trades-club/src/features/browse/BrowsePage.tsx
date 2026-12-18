@@ -41,6 +41,7 @@ export function BrowsePage() {
   // `listingsQuery` whenever no filters are active and the sort is the default.
   const totalQuery = useListings({});
   const shopsQuery = useShops();
+  const shops = useMemo(() => shopsQuery.data ?? [], [shopsQuery.data]);
   const { data: filterOptions } = useFilterOptions();
   const categories = filterOptions?.categories ?? [];
   const mechanics = filterOptions?.mechanics ?? [];
@@ -54,11 +55,11 @@ export function BrowsePage() {
   const clearFilters = () => setFilters((prev) => ({ ...emptyGamesFilters(), sort: prev.sort }));
 
   const hasFilters = !isEmptyGamesFilters(filters);
-  const chips = activeFilterChips(filters, { categories, mechanics });
+  const chips = activeFilterChips(filters, { categories, mechanics, shops });
   const listings = listingsQuery.data ?? [];
   const total = totalQuery.data?.length;
 
-  const place = useMemo(() => mostCommonPlace(shopsQuery.data ?? []), [shopsQuery.data]);
+  const place = useMemo(() => mostCommonPlace(shops), [shops]);
   const subtitle = browseSubtitle(shopsQuery.isPending ? undefined : total, place);
   const countText = listingsQuery.isSuccess
     ? resultCountText(listings.length, total, hasFilters)
@@ -82,6 +83,8 @@ export function BrowsePage() {
             filters={filters}
             categories={categories}
             mechanics={mechanics}
+            shops={shops}
+            shopsPending={shopsQuery.isPending}
             hasFilters={hasFilters}
             onChange={updateFilters}
             onClear={clearFilters}

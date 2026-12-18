@@ -1,17 +1,27 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { FilterSidebar } from "./FilterSidebar";
-import { emptyGamesFilters, type GamesFilterState } from "./gamesFilters";
+import { emptyGamesFilters, type GamesFilterState, type ShopOption } from "./gamesFilters";
 
 afterEach(cleanup);
 
-function renderSidebar(patch: Partial<GamesFilterState> = {}) {
+const SHOPS: ShopOption[] = [
+  { $id: "shop_2", name: "The Printed Meeple", city: "Portland" },
+  { $id: "shop_1", name: "Dice Tower", city: "Salem" },
+];
+
+function renderSidebar(
+  patch: Partial<GamesFilterState> = {},
+  { shops = SHOPS, shopsPending = false }: { shops?: ShopOption[]; shopsPending?: boolean } = {},
+) {
   const onChange = vi.fn();
   render(
     <FilterSidebar
       filters={{ ...emptyGamesFilters(), ...patch }}
       categories={[{ id: 1030, name: "Party Game" }]}
       mechanics={[{ id: 7, name: "Hand Management" }]}
+      shops={shops}
+      shopsPending={shopsPending}
       hasFilters={Object.keys(patch).length > 0}
       onChange={onChange}
       onClear={() => {}}
@@ -75,5 +85,55 @@ describe("FilterSidebar", () => {
     expect(details("Mechanics")).toHaveProperty("open", false);
     expect(details("BGG rating")).toHaveProperty("open", false);
     expect(details("Year published")).toHaveProperty("open", false);
+  });
+
+  describe("pickup shop", () => {
+    const radios = () => within(group("Pickup shop")).getAllByRole("radio") as HTMLInputElement[];
+    const radioName = (radio: HTMLElement) => radio.closest("label")?.textContent;
+
+    test("lists Any shop, then the shops by name; Any is checked by default", () => {
+      renderSidebar();
+      expect(radios().map(radioName)).toEqual([
+        "Any shop",
+        "Dice Tower · Salem",
+        "The Printed Meeple · Portland",
+      ]);
+      expect(radios().map((radio) => radio.checked)).toEqual([true, false, false]);
+      expect(new Set(radios().map((radio) => radio.name)).size).toBe(1);
+    });
+
+    test("choosing a shop sets shopId; Any clears it", () => {
+      let onChange = renderSidebar();
+      fireEvent.click(screen.getByRole("radio", { name: /The Printed Meeple/ }));
+      expect(onChange).toHaveBeenCalledWith({ shopId: "shop_2" });
+      cleanup();
+
+      onChange = renderSidebar({ shopId: "shop_2" });
+      expect(screen.getByRole("radio", { name: /The Printed Meeple/ })).toHaveProperty(
+        "checked",
+        true,
+      );
+      fireEvent.click(screen.getByRole("radio", { name: "Any shop" }));
+      expect(onChange).toHaveBeenCalledWith({ shopId: "" });
+    });
+
+    test("hidden when there are no shops", () => {
+      renderSidebar({}, { shops: [] });
+      expect(screen.queryByRole("group", { name: "Pickup shop" })).toBeNull();
+    });
+
+    test("shows a loading line while shops load", () => {
+      renderSidebar({}, { shops: [], shopsPending: true });
+      expect(within(group("Pickup shop")).getByText("Loading shops…")).toBeTruthy();
+      expect(screen.queryAllByRole("radio", { name: "Any shop" })).toEqual([]);
+    });
+
+    test("a selected shop missing from the list stays selected so it can be cleared", () => {
+      const onChange = renderSidebar({ shopId: "gone" }, { shops: [] });
+      expect(radios().map(radioName)).toEqual(["Any shop", "Selected shop"]);
+      expect(screen.getByRole("radio", { name: "Selected shop" })).toHaveProperty("checked", true);
+      fireEvent.click(screen.getByRole("radio", { name: "Any shop" }));
+      expect(onChange).toHaveBeenCalledWith({ shopId: "" });
+    });
   });
 });
