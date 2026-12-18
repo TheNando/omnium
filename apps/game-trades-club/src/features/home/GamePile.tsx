@@ -94,14 +94,18 @@ export function GamePile({ listings, loading = false }: GamePileProps) {
         const price = formatPrice(listing.price);
         const stats = meta(listing);
         return (
-          <li key={listing.$id} class={cx("relative", index > 0 && "mt-0.5", style.item)}>
+          // Raised while focused, so the whole focus ring paints over the neighboring boxes.
+          <li
+            key={listing.$id}
+            class={cx("relative focus-within:z-10", index > 0 && "mt-0.5", style.item)}
+          >
             <a
               href={`/listings/${listing.$id}`}
               aria-label={`${listing.gameName}, ${price}`}
               class={cx(
                 BOX_BASE,
                 style.box,
-                "no-underline transition-[translate] duration-150 hover:-translate-y-1 focus-visible:-translate-y-1",
+                "no-underline transition-[translate] duration-150 motion-safe:hover:-translate-y-1 motion-safe:focus-visible:-translate-y-1",
               )}
             >
               <span class={cx(NAME_BASE, style.name)}>{listing.gameName}</span>
@@ -169,7 +173,7 @@ function EmptyPile() {
       <div class={cx("relative mt-0.5", bottom.item)}>
         <div class={cx(BOX_BASE, bottom.box)}>
           <span class={cx(NAME_BASE, bottom.name)}>Be the first</span>
-          <Button href="/add-listing" variant="primary" size="sm" class="shrink-0">
+          <Button href="/add-listing" variant="primary" class="shrink-0">
             List a game
           </Button>
         </div>

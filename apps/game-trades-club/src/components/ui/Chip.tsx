@@ -15,6 +15,9 @@ const LINK_HOVER: Record<ChipVariant, string> = {
   mint: "lift",
 };
 
+/** Stretches a link chip's tap target to 44px tall (33px drawn); wrap rows need a 12px gap. */
+const LINK_TAP_TARGET = "relative before:absolute before:inset-x-0 before:-inset-y-1.5";
+
 export type ChipProps = {
   /** `light` sits on dark (ink) backgrounds. Defaults to `surface`. */
   variant?: ChipVariant;
@@ -32,6 +35,7 @@ export function Chip({ variant = "surface", href, icon, class: className, childr
     "inline-flex items-center gap-2 rounded-full border-2 px-3.5 py-1.5 text-sm leading-[1.2] font-semibold no-underline",
     VARIANTS[variant],
     href && LINK_HOVER[variant],
+    href && LINK_TAP_TARGET,
     className,
   );
   return href ? (
@@ -54,7 +58,10 @@ export type RemovableChipProps = {
   class?: string;
 };
 
-/** Mint filter chip; the whole chip is a button that removes the filter. */
+/**
+ * Mint filter chip; the whole chip is a button that removes the filter. It is drawn 36px tall
+ * with a 44px tap target, so wrap rows need an 8px gap.
+ */
 export function RemovableChip({ label, onRemove, class: className }: RemovableChipProps) {
   return (
     <button
@@ -62,6 +69,7 @@ export function RemovableChip({ label, onRemove, class: className }: RemovableCh
       onClick={onRemove}
       aria-label={`Remove filter ${label}`}
       class={cx(
+        "relative before:absolute before:inset-x-0 before:-inset-y-1",
         "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border-2 border-ink bg-mint pr-2.5 pl-3.5 text-sm font-semibold text-ink",
         "transition-colors hover:bg-surface",
         className,

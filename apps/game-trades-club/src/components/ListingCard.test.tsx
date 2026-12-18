@@ -48,6 +48,11 @@ describe("<ListingCard />", () => {
     ]);
   });
 
+  test("the link's text starts with the game name, before the cover badges", () => {
+    renderCard({ status: "pending" });
+    expect(screen.getByRole("link").textContent).toMatch(/^Catan\$20/);
+  });
+
   test("without an image, shows the hidden initial and no img", () => {
     const { container } = renderCard();
     expect(container.querySelector("img")).toBeNull();

@@ -22,7 +22,7 @@ export function BrowseHeader({ subtitle, query, onQueryChange, children }: Props
         </h1>
         <p class="mt-2.5 text-[17px] text-paper">{subtitle}</p>
 
-        <div class="mt-7 flex flex-wrap gap-3">
+        <div role="search" class="mt-7 flex flex-wrap gap-3">
           <label class="flex h-14 min-w-0 flex-[1_1_420px] items-center gap-2.5 rounded-xl border-2 border-ink bg-surface px-4 text-ink shadow-hard shadow-flame focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-flame">
             <svg
               viewBox="0 0 24 24"

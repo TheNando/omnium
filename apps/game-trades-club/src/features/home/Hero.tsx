@@ -78,7 +78,7 @@ export function Hero() {
             </Button>
           </form>
 
-          <div class="mt-5 flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <div class="mt-5 flex flex-wrap items-center gap-x-2 gap-y-3 text-sm font-semibold">
             <span class="mr-1">Try:</span>
             {QUICK_PICKS.map((pick) => (
               <Chip key={pick.href} variant="light" href={pick.href}>

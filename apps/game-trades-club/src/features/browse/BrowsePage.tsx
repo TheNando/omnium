@@ -6,6 +6,7 @@ import { Button } from "../../components/ui";
 import { ActiveFilters } from "./ActiveFilters";
 import { BrowseHeader } from "./BrowseHeader";
 import { mostCommonPlace } from "../../lib/shops";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { browseSubtitle, resultCountText } from "./browseSummary";
 import { FilterSidebar } from "./FilterSidebar";
 import { SortSelect } from "./SortSelect";
@@ -32,8 +33,11 @@ function writeFiltersToUrl(state: GamesFilterState) {
   window.history.replaceState(null, "", nextUrl);
 }
 
+const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-[22px]";
+
 /** Renders the searchable, filterable listing catalog. */
 export function BrowsePage() {
+  useDocumentTitle("Browse games");
   const [filters, setFilters] = useState<GamesFilterState>(readFiltersFromUrl);
   const listingFilters = useMemo(() => toListingFilters(filters), [filters]);
   const listingsQuery = useListings(listingFilters);
@@ -91,7 +95,10 @@ export function BrowsePage() {
           />
         </aside>
 
-        <section aria-label="Results" class="min-w-0">
+        <section aria-labelledby="browse-results-heading" class="min-w-0">
+          <h2 id="browse-results-heading" class="sr-only">
+            Results
+          </h2>
           <ActiveFilters
             countText={countText}
             chips={chips}
@@ -115,7 +122,7 @@ export function BrowsePage() {
               </Button>
             </div>
           ) : listings.length > 0 ? (
-            <ul class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-[22px]">
+            <ul class={GRID}>
               {listings.map((listing, i) => (
                 <li key={listing.$id}>
                   <ListingCard listing={listing} index={i} />
@@ -152,7 +159,7 @@ function EmptyState({
 }) {
   return (
     <div class="rounded-2xl border-2 border-ink bg-surface px-8 py-12 text-center shadow-hard">
-      <h2 class="font-display text-[30px] leading-tight font-extrabold">{title}</h2>
+      <h3 class="font-display text-[30px] leading-tight font-extrabold">{title}</h3>
       <p class="mx-auto mt-2.5 max-w-[420px] text-base leading-normal text-ink-muted">{body}</p>
       <div class="mt-[22px] flex justify-center">{action}</div>
     </div>
@@ -163,10 +170,7 @@ function LoadingGrid() {
   return (
     <div role="status">
       <span class="sr-only">Loading games…</span>
-      <ul
-        class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-[22px]"
-        aria-hidden="true"
-      >
+      <ul class={GRID} aria-hidden="true">
         {Array.from({ length: 6 }, (_, i) => (
           <li
             key={i}

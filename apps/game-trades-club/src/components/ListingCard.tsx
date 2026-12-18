@@ -132,9 +132,32 @@ export function ListingCard({ listing, index }: ListingCardProps) {
       href={`/listings/${listing.$id}`}
       class="lift flex h-full flex-col overflow-hidden rounded-[14px] border-2 border-ink bg-surface text-ink no-underline shadow-hard"
     >
+      {/* The details come first in the DOM so the link's name starts with the game name;
+          `order-first` draws the cover above them. */}
+      <div class="flex flex-1 flex-col gap-3 px-[18px] pt-4 pb-[18px]">
+        <div class="flex items-start justify-between gap-3">
+          <h3 class="font-display m-0 line-clamp-2 text-[19px] leading-[1.2] font-bold">
+            {listing.gameName}
+          </h3>
+          <span class="font-display shrink-0 text-2xl leading-none font-extrabold">
+            {formatPrice(listing.price)}
+          </span>
+        </div>
+        {stats.length > 0 && (
+          <ul class="m-0 mt-auto flex list-none flex-wrap gap-x-3 gap-y-1.5 p-0 text-sm font-medium text-ink-muted">
+            {stats.map((stat) => (
+              <li key={stat.label} class="inline-flex items-center gap-[5px]">
+                {stat.icon}
+                <span class="sr-only">{stat.label}: </span>
+                {stat.value}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <div
         class={cx(
-          "halftone-circle relative flex aspect-[4/3] items-end overflow-hidden border-b-2 border-ink p-[18px]",
+          "halftone-circle relative order-first flex aspect-[4/3] items-end overflow-hidden border-b-2 border-ink p-[18px]",
           coverColor(listing.$id, index),
         )}
       >
@@ -185,27 +208,6 @@ export function ListingCard({ listing, index }: ListingCardProps) {
           >
             {initial}
           </span>
-        )}
-      </div>
-      <div class="flex flex-1 flex-col gap-3 px-[18px] pt-4 pb-[18px]">
-        <div class="flex items-start justify-between gap-3">
-          <h3 class="font-display m-0 line-clamp-2 text-[19px] leading-[1.2] font-bold">
-            {listing.gameName}
-          </h3>
-          <span class="font-display shrink-0 text-2xl leading-none font-extrabold">
-            {formatPrice(listing.price)}
-          </span>
-        </div>
-        {stats.length > 0 && (
-          <ul class="m-0 mt-auto flex list-none flex-wrap gap-x-3 gap-y-1.5 p-0 text-sm font-medium text-ink-muted">
-            {stats.map((stat) => (
-              <li key={stat.label} class="inline-flex items-center gap-[5px]">
-                {stat.icon}
-                <span class="sr-only">{stat.label}: </span>
-                {stat.value}
-              </li>
-            ))}
-          </ul>
         )}
       </div>
     </a>

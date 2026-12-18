@@ -107,6 +107,14 @@
   }
 }
 
+/* Ink focus ring for everything inside a sun, sea or mint panel, where the flame ring is under
+   3:1 (flame on sun 2.1:1, on mint 2.6:1, on sea 1.8:1; ink on them is 6.4:1 or more). */
+@utility focus-ink {
+  & :focus-visible {
+    outline-color: var(--color-ink);
+  }
+}
+
 /* Hover lift for cards and buttons: moves up-left and grows a 6px ink shadow.
    Keyboard focus gets the same lift. */
 @utility lift {

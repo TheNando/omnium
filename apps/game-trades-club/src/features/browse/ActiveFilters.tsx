@@ -24,7 +24,7 @@ export function ActiveFilters({ countText, chips, onChange, onClearAll }: Props)
       {chips.length > 0 ? (
         <button
           type="button"
-          class="cursor-pointer px-1 py-2.5 text-sm font-bold text-flame-strong decoration-2 underline-offset-4 hover:underline"
+          class="cursor-pointer px-1 py-3 text-sm font-bold text-flame-strong decoration-2 underline-offset-4 hover:underline"
           onClick={onClearAll}
         >
           Clear all

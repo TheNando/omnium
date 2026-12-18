@@ -53,7 +53,7 @@ export function BggImportCard() {
   const rows = importExampleRows(listings);
 
   return (
-    <div class="flex flex-col gap-[18px] rounded-[18px] border-2 border-ink bg-sun p-6 text-ink shadow-hard-lg sm:p-10">
+    <div class="focus-ink flex flex-col gap-[18px] rounded-[18px] border-2 border-ink bg-sun p-6 text-ink shadow-hard-lg sm:p-10">
       <Eyebrow tone="ink">BoardGameGeek import</Eyebrow>
       <h2 class="font-display text-3xl leading-[1.05] font-extrabold sm:text-[38px]">
         Your For Trade list, listed in a minute.

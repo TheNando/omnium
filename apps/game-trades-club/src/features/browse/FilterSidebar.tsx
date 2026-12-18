@@ -70,7 +70,7 @@ export function FilterSidebar({
         <h2 class="font-display text-2xl font-extrabold">Filters</h2>
         <button
           type="button"
-          class="cursor-pointer py-2.5 text-sm font-bold text-flame-strong hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:no-underline"
+          class="cursor-pointer py-3 text-sm font-bold text-flame-strong hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:no-underline"
           onClick={onClear}
           disabled={!hasFilters}
         >
@@ -410,7 +410,8 @@ function TaxonomyChecklist({ legend, options, selected, onToggle }: TaxonomyChec
   return (
     <fieldset class="m-0 min-w-0 border-0 p-0">
       <legend class="sr-only">{legend}</legend>
-      <div class="-mr-2 max-h-60 overflow-y-auto pr-2">
+      {/* Side padding keeps the checkbox focus rings inside the scroll box, which clips. */}
+      <div class="-mx-2 max-h-60 overflow-y-auto px-2">
         {options.map((option) => (
           <label key={option.id} class={cx(CHECK_LABEL_CLASS, "py-1")}>
             <input

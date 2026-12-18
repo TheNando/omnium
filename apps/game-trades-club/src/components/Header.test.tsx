@@ -103,4 +103,35 @@ describe("<Header />", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(panel.hidden).toBe(false);
   });
+
+  test("Escape closes the mobile menu and returns focus to the menu button", () => {
+    render(<Header />);
+    const toggle = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(toggle);
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    within(panel).getByRole("link", { name: "Browse" }).focus();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(panel.hidden).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  test("the account button points at the menu only while it is open", () => {
+    me = { data: member, isPending: false };
+    render(<Header />);
+    const button = screen.getByRole("button", { name: "Your account" });
+    expect(button.hasAttribute("aria-controls")).toBe(false);
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-controls")).toBe(screen.getByRole("menu").id);
+  });
+
+  test("Tab leaves the account menu from its button", () => {
+    me = { data: member, isPending: false };
+    render(<Header />);
+    const button = screen.getByRole("button", { name: "Your account" });
+    fireEvent.click(button);
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Inbox" }), { key: "Tab" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
 });

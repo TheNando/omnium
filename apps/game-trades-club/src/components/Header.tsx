@@ -31,6 +31,8 @@ export function Header() {
   const { url, path } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const mobileMenuId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const items = user ? [...NAV.slice(0, 2), MESSAGES, NAV[2]!] : NAV;
 
@@ -40,7 +42,10 @@ export function Header() {
   useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileOpen(false);
+      if (event.key !== "Escape") return;
+      // Focus would be lost when the panel hides, so hand it back to the toggle.
+      if (panelRef.current?.contains(document.activeElement)) toggleRef.current?.focus();
+      setMobileOpen(false);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -111,6 +116,7 @@ export function Header() {
         </div>
 
         <button
+          ref={toggleRef}
           type="button"
           class="ml-auto grid size-11 cursor-pointer place-items-center rounded-[10px] border-2 border-ink bg-surface text-ink lg:hidden"
           aria-label="Menu"
@@ -133,6 +139,7 @@ export function Header() {
       </div>
 
       <div
+        ref={panelRef}
         id={mobileMenuId}
         hidden={!mobileOpen}
         class="border-t-2 border-ink bg-paper px-4 pt-2 pb-5 sm:px-6 lg:hidden"
@@ -202,7 +209,7 @@ const TEXT_LINK =
   "rounded-md px-3 py-2.5 text-[15px] font-semibold text-ink no-underline hover:text-flame-strong";
 
 const MOBILE_ACCOUNT_LINK =
-  "block cursor-pointer rounded-md py-2.5 text-ink no-underline hover:text-flame-strong";
+  "block cursor-pointer rounded-md py-3 text-ink no-underline hover:text-flame-strong";
 
 type LinkProps = { item: NavItem; path: string; unreadCount: number };
 
@@ -317,6 +324,8 @@ function ProfileMenu({ user, unreadCount }: { user: User; unreadCount: number })
       event.preventDefault();
       next.focus();
     } else if (event.key === "Tab") {
+      // Tab leaves the menu from its button, so focus is not dropped when the menu unmounts.
+      buttonRef.current?.focus();
       setOpen(false);
     }
   };
@@ -334,7 +343,7 @@ function ProfileMenu({ user, unreadCount }: { user: User; unreadCount: number })
         aria-label="Your account"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={menuId}
+        aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") {

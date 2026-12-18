@@ -4,8 +4,8 @@ import { Button } from "../../components/ui";
 export function ClosingCta() {
   return (
     <section aria-labelledby="cta-heading" class="px-4 pb-20 sm:px-8 lg:pb-24">
-      <div class="mx-auto flex max-w-[1216px] flex-wrap items-center justify-between gap-8 rounded-3xl border-2 border-ink bg-sea px-6 py-10 text-ink shadow-hard-xl sm:px-14 sm:py-16">
-        <div class="flex-[1_1_460px]">
+      <div class="focus-ink mx-auto flex max-w-[1216px] flex-wrap items-center justify-between gap-8 rounded-3xl border-2 border-ink bg-sea px-6 py-10 text-ink shadow-hard-xl sm:px-14 sm:py-16">
+        <div class="min-w-0 flex-[1_1_460px]">
           <h2
             id="cta-heading"
             class="font-display text-4xl leading-none font-extrabold sm:text-5xl lg:text-[56px]"

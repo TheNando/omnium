@@ -17,6 +17,7 @@ import { ShopsPage } from "./features/shops/ShopsPage";
 import { SignInPage } from "./features/auth/SignInPage";
 import { UsersPage } from "./features/users/UsersPage";
 import { NotFoundPage } from "./features/NotFoundPage";
+import { useHashScroll } from "./lib/useHashScroll";
 
 // Self-hosted fonts: Bricolage Grotesque with opsz + wght axes, Inter with wght.
 import "@fontsource-variable/bricolage-grotesque/opsz.css";
@@ -28,10 +29,16 @@ configureAppwrite({
   projectId: import.meta.env["VITE_APPWRITE_PROJECT_ID"],
 });
 
+function HashScroll() {
+  useHashScroll();
+  return null;
+}
+
 /** Renders the application's route hierarchy between the persistent header and footer. */
 export function App() {
   return (
     <LocationProvider>
+      <HashScroll />
       <div class="flex min-h-screen flex-col bg-paper text-ink">
         <Header />
         <main id="main" tabIndex={-1} class="flex-1 focus:outline-none">
