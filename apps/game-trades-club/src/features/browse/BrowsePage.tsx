@@ -1,7 +1,15 @@
-import { useFilterOptions, useListings } from "@omnium/query";
+import { useFilterOptions, useListings, useShops } from "@omnium/query";
+import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { ListingCard } from "../../components/ListingCard";
+import { Button } from "../../components/ui";
+import { ActiveFilters } from "./ActiveFilters";
+import { BrowseHeader } from "./BrowseHeader";
+import { mostCommonPlace } from "../../lib/shops";
+import { browseSubtitle, resultCountText } from "./browseSummary";
+import { FilterSidebar } from "./FilterSidebar";
 import {
+  activeFilterChips,
   emptyGamesFilters,
   gamesFiltersToSearch,
   isEmptyGamesFilters,
@@ -9,7 +17,6 @@ import {
   toListingFilters,
   type GamesFilterState,
 } from "./gamesFilters";
-import { FilterSidebar } from "./FilterSidebar";
 
 function readFiltersFromUrl(): GamesFilterState {
   if (typeof window === "undefined") return emptyGamesFilters();
@@ -29,9 +36,10 @@ export function BrowsePage() {
   const [filters, setFilters] = useState<GamesFilterState>(readFiltersFromUrl);
   const listingFilters = useMemo(() => toListingFilters(filters), [filters]);
   const listingsQuery = useListings(listingFilters);
-  const listings = listingsQuery.data ?? [];
-  const loading = listingsQuery.isPending;
-  const error = listingsQuery.isError ? "Unable to load listings right now." : "";
+  // The unfiltered set, for the subtitle and "n of M" count. Shares its cache entry with
+  // `listingsQuery` whenever no filters are active.
+  const totalQuery = useListings({});
+  const shopsQuery = useShops();
   const { data: filterOptions } = useFilterOptions();
   const categories = filterOptions?.categories ?? [];
   const mechanics = filterOptions?.mechanics ?? [];
@@ -41,99 +49,32 @@ export function BrowsePage() {
   const updateFilters = (patch: Partial<GamesFilterState>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
   };
-
   const clearFilters = () => setFilters(emptyGamesFilters());
 
-  const onChangeQuery = (query: string) => updateFilters({ query });
-
   const hasFilters = !isEmptyGamesFilters(filters);
+  const chips = activeFilterChips(filters, { categories, mechanics });
+  const listings = listingsQuery.data ?? [];
+  const total = totalQuery.data?.length;
+
+  const place = useMemo(() => mostCommonPlace(shopsQuery.data ?? []), [shopsQuery.data]);
+  const subtitle = browseSubtitle(shopsQuery.isPending ? undefined : total, place);
+  const countText = listingsQuery.isSuccess
+    ? resultCountText(listings.length, total, hasFilters)
+    : listingsQuery.isError
+      ? null
+      : "Finding games…";
 
   return (
-    <div class="min-h-screen bg-base-100 text-base-content">
-      <section class="relative overflow-hidden border-b border-base-300 bg-base-200">
-        <div class="relative z-10 max-w-6xl mx-auto px-4 md:px-8 pt-14 pb-10">
-          <p class="text-xs uppercase tracking-[0.22em] text-primary/80 font-semibold">Browse</p>
-          <h1 class="font-display text-4xl md:text-5xl font-medium mt-2 leading-tight">
-            All Listings
-          </h1>
-          <p class="mt-3 text-base-content/70 max-w-xl">
-            See what neighbors are trading. Pick a game, message the owner, and set up a meetup at a
-            local shop.
-          </p>
-        </div>
-      </section>
+    <>
+      {/* Issue #22 appends the sort select as a child, next to the search box. */}
+      <BrowseHeader
+        subtitle={subtitle}
+        query={filters.query}
+        onQueryChange={(query) => updateFilters({ query })}
+      />
 
-      <section class="max-w-6xl mx-auto px-4 md:px-8 py-10 grid gap-8 lg:grid-cols-[1fr_18rem]">
-        <div>
-          <div class="mb-5">
-            <label class="input input-bordered flex items-center gap-3 h-12 rounded-xl bg-base-100 shadow-sm">
-              <span class="text-base-content/45" aria-hidden="true">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="size-5"
-                >
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.3-4.3" />
-                </svg>
-              </span>
-              <input
-                type="search"
-                class="grow min-w-0"
-                placeholder="Search games or listing notes"
-                aria-label="Search listings"
-                value={filters.query}
-                onInput={(event) => onChangeQuery(event.currentTarget.value)}
-              />
-            </label>
-          </div>
-
-          {loading ? (
-            <div class="rounded-2xl border border-base-300 bg-base-200/60 p-4 text-base-content/75">
-              <span>Loading listings...</span>
-            </div>
-          ) : error ? (
-            <div class="alert alert-error rounded-xl">
-              <span>{error}</span>
-            </div>
-          ) : listings.length === 0 ? (
-            <div class="rounded-2xl border border-base-300 bg-base-200/60 p-8 shadow-sm text-center">
-              <h2 class="font-display text-2xl">
-                {hasFilters ? "No listings match your filters" : "No listings yet"}
-              </h2>
-              <p class="mt-2 text-base-content/70">
-                {hasFilters
-                  ? "Try loosening or clearing your filters to see more listings."
-                  : "Be the first to share a game with your neighbors."}
-              </p>
-              <div class="mt-6 flex justify-center gap-2">
-                {hasFilters ? (
-                  <button type="button" class="btn btn-outline rounded-xl" onClick={clearFilters}>
-                    Clear filters
-                  </button>
-                ) : null}
-                <a href="/add-listing" class="btn btn-primary rounded-xl">
-                  List a game
-                </a>
-              </div>
-            </div>
-          ) : (
-            <ul class="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
-              {listings.map((listing, i) => (
-                <li key={listing.$id}>
-                  <ListingCard listing={listing} index={i} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <aside class="lg:sticky lg:top-20 lg:self-start">
+      <div class="mx-auto grid max-w-[1280px] items-start gap-8 px-4 pt-9 pb-24 sm:px-6 lg:grid-cols-[minmax(260px,300px)_minmax(0,1fr)] lg:px-8">
+        <aside aria-label="Filters">
           <FilterSidebar
             filters={filters}
             categories={categories}
@@ -143,7 +84,96 @@ export function BrowsePage() {
             onClear={clearFilters}
           />
         </aside>
-      </section>
+
+        <section aria-label="Results" class="min-w-0">
+          <ActiveFilters
+            countText={countText}
+            chips={chips}
+            onChange={updateFilters}
+            onClearAll={clearFilters}
+          />
+
+          {listingsQuery.isPending ? (
+            <LoadingGrid />
+          ) : listingsQuery.isError ? (
+            <div
+              role="alert"
+              class="rounded-2xl border-2 border-ink bg-surface px-6 py-8 text-center shadow-hard"
+            >
+              <p class="font-display text-2xl font-extrabold text-flame-strong">
+                We couldn't load games right now.
+              </p>
+              <p class="mt-2 text-ink-muted">Check your connection and try again.</p>
+              <Button variant="secondary" class="mt-5" onClick={() => void listingsQuery.refetch()}>
+                Try again
+              </Button>
+            </div>
+          ) : listings.length > 0 ? (
+            <ul class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-[22px]">
+              {listings.map((listing, i) => (
+                <li key={listing.$id}>
+                  <ListingCard listing={listing} index={i} />
+                </li>
+              ))}
+            </ul>
+          ) : hasFilters && total !== 0 ? (
+            <EmptyState
+              title="No games match those filters"
+              body="Loosen a filter, or clear them all to see every game for trade."
+              action={<Button onClick={clearFilters}>Clear filters</Button>}
+            />
+          ) : (
+            <EmptyState
+              title="No listings yet"
+              body="Be the first to share a game with your neighbors."
+              action={<Button href="/add-listing">Sell a game</Button>}
+            />
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+
+function EmptyState({
+  title,
+  body,
+  action,
+}: {
+  title: string;
+  body: string;
+  action: ComponentChildren;
+}) {
+  return (
+    <div class="rounded-2xl border-2 border-ink bg-surface px-8 py-12 text-center shadow-hard">
+      <h2 class="font-display text-[30px] leading-tight font-extrabold">{title}</h2>
+      <p class="mx-auto mt-2.5 max-w-[420px] text-base leading-normal text-ink-muted">{body}</p>
+      <div class="mt-[22px] flex justify-center">{action}</div>
+    </div>
+  );
+}
+
+function LoadingGrid() {
+  return (
+    <div role="status">
+      <span class="sr-only">Loading games…</span>
+      <ul
+        class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-[22px]"
+        aria-hidden="true"
+      >
+        {Array.from({ length: 6 }, (_, i) => (
+          <li
+            key={i}
+            class="overflow-hidden rounded-[14px] border-2 border-line bg-surface motion-safe:animate-pulse"
+          >
+            <div class="aspect-[4/3] border-b-2 border-line bg-line/50" />
+            <div class="flex flex-col gap-3 px-[18px] pt-4 pb-[18px]">
+              <div class="h-5 w-3/4 rounded bg-line" />
+              <div class="h-4 w-1/2 rounded bg-line/70" />
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -1,4 +1,9 @@
-import { CONDITION_OPTIONS, type ListingCondition, type ListingFilters } from "@omnium/schemas";
+import {
+  CONDITION_OPTIONS,
+  type ListingCondition,
+  type ListingFilters,
+  type TaxonomyOption,
+} from "@omnium/schemas";
 
 /** Represents the catalog filter values persisted in the URL. */
 export type GamesFilterState = {
@@ -175,4 +180,150 @@ export function toListingFilters(state: GamesFilterState): ListingFilters {
     filters.ratingType = state.ratingType;
   }
   return filters;
+}
+
+/** One removable chip for an active filter. Removing it applies `clear` to the filter state. */
+export type FilterChip = {
+  /** Stable and unique among the chips, e.g. `condition:new` or `category:12`. */
+  key: string;
+  label: string;
+  clear: Partial<GamesFilterState>;
+};
+
+/** Names for the taxonomy ids in the filter state. */
+export type FilterChipContext = {
+  categories: TaxonomyOption[];
+  mechanics: TaxonomyOption[];
+};
+
+type ChipBuilder = (state: GamesFilterState, context: FilterChipContext) => FilterChip[];
+
+type RangeLabels = {
+  between: (min: string, max: string) => string;
+  exactly: (value: string) => string;
+  upTo: (max: string) => string;
+  atLeast: (min: string) => string;
+};
+
+function formatNumber(value: string): string {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? String(parsed) : value;
+}
+
+function formatDollars(value: string): string {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return `$${value}`;
+  return Number.isInteger(parsed) ? `$${parsed}` : `$${parsed.toFixed(2)}`;
+}
+
+/** One chip for a min/max pair, or none when both ends are empty. */
+function rangeChip(
+  key: string,
+  [min, max]: [string, string],
+  clear: Partial<GamesFilterState>,
+  format: (value: string) => string,
+  labels: RangeLabels,
+): FilterChip[] {
+  if (min === "" && max === "") return [];
+  let label: string;
+  if (min !== "" && max !== "") {
+    label =
+      Number(min) === Number(max)
+        ? labels.exactly(format(min))
+        : labels.between(format(min), format(max));
+  } else if (max !== "") {
+    label = labels.upTo(format(max));
+  } else {
+    label = labels.atLeast(format(min));
+  }
+  return [{ key, label, clear }];
+}
+
+/** One chip for a single-value filter, or none when it is empty. */
+function valueChip(
+  key: keyof GamesFilterState,
+  value: string,
+  label: (value: string) => string,
+): FilterChip[] {
+  return value === "" ? [] : [{ key, label: label(formatNumber(value)), clear: { [key]: "" } }];
+}
+
+function taxonomyChips(
+  kind: "category" | "mechanic",
+  ids: number[],
+  options: TaxonomyOption[],
+): FilterChip[] {
+  const field = kind === "category" ? "categoryIds" : "mechanicIds";
+  const fallback = kind === "category" ? "Category" : "Mechanic";
+  return ids.map((id) => ({
+    key: `${kind}:${id}`,
+    label: options.find((option) => option.id === id)?.name ?? `${fallback} #${id}`,
+    clear: { [field]: ids.filter((other) => other !== id) },
+  }));
+}
+
+/** One builder per filter, in chip display order. Add a builder here for each new filter. */
+const CHIP_BUILDERS: ChipBuilder[] = [
+  (state) => {
+    const query = state.query.trim();
+    return query ? [{ key: "query", label: `“${query}”`, clear: { query: "" } }] : [];
+  },
+  (state) =>
+    state.conditions.map((condition) => ({
+      key: `condition:${condition}`,
+      label: CONDITION_OPTIONS.find((option) => option.value === condition)?.label ?? condition,
+      clear: { conditions: state.conditions.filter((other) => other !== condition) },
+    })),
+  (state) =>
+    rangeChip(
+      "price",
+      [state.priceMin, state.priceMax],
+      { priceMin: "", priceMax: "" },
+      formatDollars,
+      {
+        between: (min, max) => `${min}–${max}`,
+        exactly: (value) => value,
+        upTo: (max) => `Under ${max}`,
+        atLeast: (min) => `${min} and up`,
+      },
+    ),
+  (state) =>
+    rangeChip("year", [state.yearMin, state.yearMax], { yearMin: "", yearMax: "" }, formatNumber, {
+      between: (min, max) => `Published ${min}–${max}`,
+      exactly: (value) => `Published ${value}`,
+      upTo: (max) => `Published ${max} or earlier`,
+      atLeast: (min) => `Published ${min} or later`,
+    }),
+  (state) =>
+    valueChip("players", state.players, (n) => `${n} ${Number(n) === 1 ? "player" : "players"}`),
+  (state) => valueChip("playtime", state.playtime, (n) => `Plays in ${n} min`),
+  (state, { categories }) => taxonomyChips("category", state.categoryIds, categories),
+  (state, { mechanics }) => taxonomyChips("mechanic", state.mechanicIds, mechanics),
+  (state) =>
+    rangeChip(
+      "weight",
+      [state.weightMin, state.weightMax],
+      { weightMin: "", weightMax: "" },
+      formatNumber,
+      {
+        between: (min, max) => `Weight ${min}–${max}`,
+        exactly: (value) => `Weight ${value}`,
+        upTo: (max) => `Weight up to ${max}`,
+        atLeast: (min) => `Weight ${min}+`,
+      },
+    ),
+  (state) =>
+    valueChip(
+      "minRating",
+      state.minRating,
+      (n) => `${state.ratingType === "adjusted" ? "Adjusted BGG" : "BGG"} ${n}+`,
+    ),
+];
+
+/** Lists a removable chip for every active filter, in display order. */
+export function activeFilterChips(
+  state: GamesFilterState,
+  context: FilterChipContext,
+): FilterChip[] {
+  return CHIP_BUILDERS.flatMap((build) => build(state, context));
 }

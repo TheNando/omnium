@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import {
+  activeFilterChips,
   emptyGamesFilters,
   gamesFiltersToSearch,
   isEmptyGamesFilters,
@@ -187,5 +188,107 @@ describe("toListingFilters", () => {
       ratingType: "adjusted",
       categoryIds: [1],
     });
+  });
+});
+
+describe("activeFilterChips", () => {
+  const context = {
+    categories: [{ id: 1, name: "Card Game" }],
+    mechanics: [{ id: 7, name: "Hand Management" }],
+  };
+  const chips = (patch: Partial<GamesFilterState>) =>
+    activeFilterChips({ ...emptyGamesFilters(), ...patch }, context);
+  const labels = (patch: Partial<GamesFilterState>) => chips(patch).map((chip) => chip.label);
+
+  test("no chips without filters", () => {
+    expect(chips({})).toEqual([]);
+  });
+
+  test("labels every filter field in display order", () => {
+    expect(
+      labels({
+        query: " catan ",
+        conditions: ["new", "like_new"],
+        priceMin: "5",
+        priceMax: "20",
+        yearMin: "2010",
+        yearMax: "2024",
+        players: "2",
+        playtime: "45",
+        categoryIds: [1, 99],
+        mechanicIds: [7, 42],
+        weightMin: "2",
+        weightMax: "3.5",
+        minRating: "7",
+      }),
+    ).toEqual([
+      "“catan”",
+      "New",
+      "Like New",
+      "$5–$20",
+      "Published 2010–2024",
+      "2 players",
+      "Plays in 45 min",
+      "Card Game",
+      "Category #99",
+      "Hand Management",
+      "Mechanic #42",
+      "Weight 2–3.5",
+      "BGG 7+",
+    ]);
+  });
+
+  test("labels open-ended ranges and singulars", () => {
+    expect(labels({ priceMax: "20" })).toEqual(["Under $20"]);
+    expect(labels({ priceMin: "5" })).toEqual(["$5 and up"]);
+    expect(labels({ priceMin: "7.5", priceMax: "7.5" })).toEqual(["$7.50"]);
+    expect(labels({ yearMin: "2015" })).toEqual(["Published 2015 or later"]);
+    expect(labels({ yearMax: "2000" })).toEqual(["Published 2000 or earlier"]);
+    expect(labels({ weightMin: "3" })).toEqual(["Weight 3+"]);
+    expect(labels({ weightMax: "2" })).toEqual(["Weight up to 2"]);
+    expect(labels({ players: "1" })).toEqual(["1 player"]);
+    expect(labels({ minRating: "7", ratingType: "adjusted" })).toEqual(["Adjusted BGG 7+"]);
+  });
+
+  test("keys are unique", () => {
+    const keys = chips({
+      query: "x",
+      conditions: ["new", "good"],
+      priceMin: "1",
+      categoryIds: [1, 2],
+      mechanicIds: [1, 2],
+      minRating: "6",
+    }).map((chip) => chip.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  test("clearing a list chip removes just that value", () => {
+    const state = {
+      ...emptyGamesFilters(),
+      conditions: ["new", "good"] as GamesFilterState["conditions"],
+      categoryIds: [1, 2],
+      mechanicIds: [7],
+    };
+    const byKey = new Map(activeFilterChips(state, context).map((chip) => [chip.key, chip]));
+    expect(byKey.get("condition:new")?.clear).toEqual({ conditions: ["good"] });
+    expect(byKey.get("category:2")?.clear).toEqual({ categoryIds: [1] });
+    expect(byKey.get("mechanic:7")?.clear).toEqual({ mechanicIds: [] });
+  });
+
+  test("applying every chip's clear patch empties the filters", () => {
+    let state: GamesFilterState = {
+      ...emptyGamesFilters(),
+      query: "catan",
+      priceMin: "5",
+      priceMax: "20",
+      yearMax: "2024",
+      players: "3",
+      playtime: "60",
+      weightMin: "1",
+      minRating: "7",
+      ratingType: "adjusted",
+    };
+    for (const chip of activeFilterChips(state, context)) state = { ...state, ...chip.clear };
+    expect(isEmptyGamesFilters(state)).toBe(true);
   });
 });
