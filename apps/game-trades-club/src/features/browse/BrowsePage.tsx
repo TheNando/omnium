@@ -1,6 +1,6 @@
 import { useFilterOptions, useListings, useShops } from "@omnium/query";
 import type { ComponentChildren } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { ListingCard } from "../../components/ListingCard";
 import { Button } from "../../components/ui";
 import { ActiveFilters } from "./ActiveFilters";
@@ -58,6 +58,15 @@ export function BrowsePage() {
   // Clearing filters keeps the chosen sort: it is an order, not a filter.
   const clearFilters = () => setFilters((prev) => ({ ...emptyGamesFilters(), sort: prev.sort }));
 
+  // Mobile only: the filter panel starts collapsed; at lg and up it is always shown.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersPanelId = useId();
+  const resultsRef = useRef<HTMLElement>(null);
+  const showResults = () => {
+    setFiltersOpen(false);
+    resultsRef.current?.scrollIntoView({ block: "start" });
+  };
+
   const hasFilters = !isEmptyGamesFilters(filters);
   const chips = activeFilterChips(filters, { categories, mechanics, shops });
   const listings = listingsQuery.data ?? [];
@@ -83,19 +92,53 @@ export function BrowsePage() {
 
       <div class="mx-auto grid max-w-[1280px] items-start gap-8 px-4 pt-9 pb-24 sm:px-6 lg:grid-cols-[minmax(260px,300px)_minmax(0,1fr)] lg:px-8">
         <aside aria-label="Filters">
-          <FilterSidebar
-            filters={filters}
-            categories={categories}
-            mechanics={mechanics}
-            shops={shops}
-            shopsPending={shopsQuery.isPending}
-            hasFilters={hasFilters}
-            onChange={updateFilters}
-            onClear={clearFilters}
-          />
+          {/* Below lg the filters collapse behind this toggle so results show first. */}
+          <button
+            type="button"
+            class="flex h-14 w-full cursor-pointer items-center gap-3 rounded-xl border-2 border-ink bg-surface px-4 text-left text-[17px] font-bold text-ink shadow-hard lg:hidden"
+            aria-expanded={filtersOpen}
+            aria-controls={filtersPanelId}
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <FilterIcon />
+            <span class="flex-1">
+              Filters
+              {chips.length > 0 && (
+                <>
+                  {" "}
+                  <span class="ml-1 inline-grid min-w-6 place-items-center rounded-full bg-ink px-1.5 text-sm text-sun">
+                    {chips.length}
+                    <span class="sr-only"> active</span>
+                  </span>
+                </>
+              )}
+            </span>
+            <ChevronIcon open={filtersOpen} />
+          </button>
+          <div id={filtersPanelId} class={filtersOpen ? "mt-4 lg:mt-0" : "hidden lg:block"}>
+            <FilterSidebar
+              filters={filters}
+              categories={categories}
+              mechanics={mechanics}
+              shops={shops}
+              shopsPending={shopsQuery.isPending}
+              hasFilters={hasFilters}
+              onChange={updateFilters}
+              onClear={clearFilters}
+            />
+            <Button class="mt-4 w-full lg:hidden" onClick={showResults}>
+              {listingsQuery.isSuccess
+                ? `Show ${listings.length} ${listings.length === 1 ? "game" : "games"}`
+                : "Show games"}
+            </Button>
+          </div>
         </aside>
 
-        <section aria-labelledby="browse-results-heading" class="min-w-0">
+        <section
+          ref={resultsRef}
+          aria-labelledby="browse-results-heading"
+          class="min-w-0 scroll-mt-24"
+        >
           <h2 id="browse-results-heading" class="sr-only">
             Results
           </h2>
@@ -145,6 +188,39 @@ export function BrowsePage() {
         </section>
       </div>
     </>
+  );
+}
+
+function FilterIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      class="size-5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <path d="M4 6h16M7 12h10M10 18h4" />
+    </svg>
+  );
+}
+
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      class={`size-5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
   );
 }
 
