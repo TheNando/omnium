@@ -15,3 +15,26 @@ export function buildGoogleMapsUrl(shop: ShopLocation): string {
     .join(", ");
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
+
+/**
+ * The most common "City, ST" among the shops ("City" when a shop has no state), or null when no
+ * shop has a city. Ties go to the place that reached the top count first.
+ */
+export function mostCommonPlace(shops: ReadonlyArray<Pick<Shop, "city" | "state">>): string | null {
+  const counts = new Map<string, number>();
+  let best: string | null = null;
+  let bestCount = 0;
+  for (const shop of shops) {
+    const city = shop.city.trim();
+    if (!city) continue;
+    const state = shop.state?.trim();
+    const place = state ? `${city}, ${state}` : city;
+    const count = (counts.get(place) ?? 0) + 1;
+    counts.set(place, count);
+    if (count > bestCount) {
+      best = place;
+      bestCount = count;
+    }
+  }
+  return best;
+}

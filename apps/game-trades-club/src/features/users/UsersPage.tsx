@@ -103,8 +103,7 @@ function ProfileHeader({
   setSent,
 }: HeaderProps) {
   return (
-    <section class="relative overflow-hidden border-b border-base-300 bg-base-200 bg-paper">
-      <div class="absolute inset-0 bg-dotgrid opacity-[0.25] pointer-events-none" />
+    <section class="relative overflow-hidden border-b border-base-300 bg-base-200">
       <div class="relative z-10 max-w-5xl mx-auto px-4 md:px-8 pt-12 pb-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div class="flex items-center gap-5">
           <div class="w-20 h-20 rounded-2xl overflow-hidden border border-base-300 bg-base-100 grid place-items-center shadow-sm">
@@ -191,9 +190,9 @@ function ListingsSection({ title, emptyLabel, listings }: ListingsSectionProps) 
         </div>
       ) : (
         <ul class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {listings.map((listing) => (
+          {listings.map((listing, i) => (
             <li key={listing.$id}>
-              <ListingCard listing={listing} />
+              <ListingCard listing={listing} index={i} />
             </li>
           ))}
         </ul>

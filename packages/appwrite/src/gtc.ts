@@ -248,11 +248,28 @@ export async function searchGames(
   return rankGameSearch([...byId.values()], q, limit);
 }
 
+/** Order queries per sort: at most two, so filters keep room under Appwrite's query limit. */
+function sortQueries(sort: ListingFilters["sort"]): string[] {
+  const newest = Query.orderDesc("$createdAt");
+  switch (sort) {
+    case "price_asc":
+      return [Query.orderAsc("price"), newest];
+    case "price_desc":
+      return [Query.orderDesc("price"), newest];
+    case "rating":
+      return [Query.orderDesc("rating"), newest];
+    default:
+      return [newest];
+  }
+}
+
 /** Catalog query. Filters run against the game fields copied onto each listing. */
 export function listingQueries(filters: ListingFilters): string[] {
-  const queries = [Query.orderDesc("$createdAt")];
+  const queries = sortQueries(filters.sort);
   if (filters.userId) queries.push(Query.equal("userId", [filters.userId]));
   if (filters.status) queries.push(Query.equal("status", [filters.status]));
+  if (filters.preferredShopId)
+    queries.push(Query.equal("preferredShopId", [filters.preferredShopId]));
   if (filters.q) {
     queries.push(
       Query.or([Query.contains("gameName", filters.q), Query.contains("description", filters.q)]),
@@ -269,16 +286,28 @@ export function listingQueries(filters: ListingFilters): string[] {
     queries.push(Query.lessThanEqual("minPlayers", filters.players));
     queries.push(Query.greaterThanEqual("maxPlayers", filters.players));
   }
+  if (filters.maxPlayersAtLeast !== undefined)
+    queries.push(Query.greaterThanEqual("maxPlayers", filters.maxPlayersAtLeast));
   if (filters.playtime !== undefined) {
     queries.push(Query.lessThanEqual("minPlaytime", filters.playtime));
     queries.push(Query.greaterThanEqual("maxPlaytime", filters.playtime));
   }
+  if (filters.minPlaytimeAtMost !== undefined)
+    queries.push(Query.lessThanEqual("minPlaytime", filters.minPlaytimeAtMost));
+  if (filters.maxPlaytimeAtMost !== undefined)
+    queries.push(Query.lessThanEqual("maxPlaytime", filters.maxPlaytimeAtMost));
+  if (filters.maxPlaytimeAtLeast !== undefined)
+    queries.push(Query.greaterThanEqual("maxPlaytime", filters.maxPlaytimeAtLeast));
   if (filters.categoryIds?.length) queries.push(Query.contains("categoryIds", filters.categoryIds));
   if (filters.mechanicIds?.length) queries.push(Query.contains("mechanicIds", filters.mechanicIds));
   if (filters.weightMin !== undefined)
     queries.push(Query.greaterThanEqual("weight", filters.weightMin));
   if (filters.weightMax !== undefined)
     queries.push(Query.lessThanEqual("weight", filters.weightMax));
+  if (filters.weightAbove !== undefined)
+    queries.push(Query.greaterThan("weight", filters.weightAbove));
+  if (filters.weightBelow !== undefined)
+    queries.push(Query.lessThan("weight", filters.weightBelow));
   if (filters.minRating !== undefined) {
     const column = filters.ratingType === "adjusted" ? "adjustedRating" : "rating";
     queries.push(Query.greaterThanEqual(column, filters.minRating));
@@ -295,7 +324,17 @@ export async function listListings(
   viewerId: string | null = null,
 ): Promise<Listing[]> {
   const rows = await listAllRows(GTC_TABLES.listings, listingQueries(filters), listingSchema);
-  return rows.map((listing) => forViewer(listing, viewerId));
+  const ordered = filters.sort === "rating" ? unratedLast(rows) : rows;
+  return ordered.map((listing) => forViewer(listing, viewerId));
+}
+
+/**
+ * Moves listings without a usable rating (null or non-finite) after the rated ones, keeping the
+ * order within each group. Where the database puts NULLs under `orderDesc` is not relied on.
+ */
+export function unratedLast<T extends { rating: number | null }>(rows: T[]): T[] {
+  const rated = (row: T) => row.rating !== null && Number.isFinite(row.rating);
+  return [...rows.filter(rated), ...rows.filter((row) => !rated(row))];
 }
 
 export type ListingDetail = Listing & {
