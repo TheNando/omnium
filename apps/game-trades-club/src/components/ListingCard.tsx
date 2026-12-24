@@ -45,7 +45,7 @@ function hashString(value: string): number {
   return Math.abs(hash);
 }
 
-function coverColor(listingId: string, index: number | undefined): string {
+export function coverColor(listingId: string, index?: number): string {
   const position = index ?? hashString(listingId);
   return COVER_COLORS[((position % 4) + 4) % 4]!;
 }
