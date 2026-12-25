@@ -142,7 +142,8 @@ On a new project, finish with the manual steps above: add admins to the `admins`
 >
 > - Always push from the full root `appwrite.config.json`. Never pass a trimmed copy with `--config-file`; there is no flag to push a single table.
 > - Run `check-push.ts` first. It lists what a push would add, and fails if anything on the server is missing from the config or different.
-> - Leave out `--force` for tables, and read what the CLI asks before you agree.
+> - Never use `--force` for tables: it answers yes to "delete these tables?". Run the push in a terminal, and read what the CLI asks before you agree. Without a terminal (CI, coding agents) it can't ask, so use the next option.
+> - When you are only adding things, skip the push. Update the config, then run `appwrite tables-db create-table` and `create-<type>-column` for what `check-push.ts` lists, passing `--required=false` for optional columns. These can't delete anything. Run the check again afterwards: it should say "Nothing to add".
 > - Pull the latest `main` first, so the config has everyone's tables.
 
 Appwrite deploys the Site and each Function from their gitignored `dist/` directories as-is, which is why the build comes first. Functions are bundled into a single `main.mjs` with `vp pack`; the Site's `buildCommand` is a no-op (`echo prebuilt by vp build`).
