@@ -348,21 +348,6 @@ export function createStore(client: Client): Store {
       });
       return rows[0] ? conversationSchema.parse(rows[0]) : null;
     },
-    createConversation: async (data) => {
-      try {
-        const row = await db.createRow({
-          databaseId,
-          tableId: GTC_TABLES.conversations,
-          rowId: ID.unique(),
-          data,
-          permissions: readPermissions(data.participantIds),
-        });
-        return conversationSchema.parse(row);
-      } catch (error) {
-        if (hasStatus(error, 409)) throw new ConflictError("Conversation already exists");
-        throw error;
-      }
-    },
     updateConversation: (conversationId, data) =>
       update(GTC_TABLES.conversations, conversationId, data),
     listListingConversations: (listingId) =>
@@ -372,17 +357,6 @@ export function createStore(client: Client): Store {
         [Query.equal("listingId", [listingId])],
         conversationSchema,
       ),
-    createMessage: ({ participantIds, ...data }) =>
-      db
-        .createRow({
-          databaseId,
-          tableId: GTC_TABLES.messages,
-          rowId: ID.unique(),
-          data,
-          permissions: readPermissions(participantIds),
-        })
-        .then(() => {}),
-
     listOfferMessages: async (conversationIds) => {
       const messages = [];
       for (let start = 0; start < conversationIds.length; start += PAGE) {
@@ -407,6 +381,8 @@ export function createStore(client: Client): Store {
       try {
         await db.createOperations({ transactionId, operations: writes.map(toOperation) });
       } catch (error) {
+        // A row id or unique value is already taken.
+        if (hasStatus(error, 409)) throw new ConflictError(`Already exists: ${String(error)}`);
         // A row to update or delete is already gone.
         if (hasStatus(error, 404)) throw new ConflictError(`Row not found: ${String(error)}`);
         throw error;

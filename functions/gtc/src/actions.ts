@@ -30,15 +30,19 @@ import {
   type Failure,
 } from "./common.ts";
 import {
+  BUSY,
   answerOffer,
   cancelDeal,
   changeOffer,
+  closeThreads,
   completeListing,
   makeOffer,
+  priceChangeWrites,
   reopenListing,
+  save,
   withdrawOffer,
 } from "./offers.ts";
-import { ConflictError, type Data, type Store } from "./store.ts";
+import { ConflictError, MAX_WRITES, type Data, type Store, type Write } from "./store.ts";
 
 export type { Deps } from "./common.ts";
 
@@ -127,23 +131,39 @@ async function checkShop(store: Store, shopId: string | null | undefined): Promi
   return (await store.getShop(shopId)) ? null : fail("invalid_request", "Shop not found");
 }
 
-/** Appends a message. Sending also marks the conversation read for the sender. */
-async function appendMessage(deps: Deps, conversation: Conversation, userId: string, text: string) {
-  const { store } = deps;
-  await store.createMessage({
-    conversationId: conversation.$id,
-    senderId: userId,
-    text,
-    participantIds: [conversation.senderId, conversation.recipientId],
-  });
+type Thread = { conversation: Conversation; isNew: boolean };
+
+/**
+ * The message and what it changes on its conversation, saved together so a thread's preview never
+ * disagrees with its messages. Sending also marks the conversation read for the sender.
+ */
+function messageWrites(
+  deps: Deps,
+  { conversation, isNew }: Thread,
+  messageId: string,
+  userId: string,
+  text: string,
+): Write[] {
   const now = deps.now().toISOString();
-  await store.updateConversation(conversation.$id, {
+  const readers = [conversation.senderId, conversation.recipientId];
+  const changes = {
     lastMessageText: text.slice(0, LAST_MESSAGE_PREVIEW_LENGTH),
     lastMessageAt: now,
     lastSenderId: userId,
     [readTimeKey(conversation, userId)]: now,
-  });
-  await refreshHasUnread(store, conversation.listingId);
+  };
+  const { $id, $createdAt: _created, $updatedAt: _updated, ...data } = conversation;
+  return [
+    {
+      create: "messages",
+      id: messageId,
+      data: { conversationId: $id, senderId: userId, text, kind: "text" },
+      readers,
+    },
+    isNew
+      ? { create: "conversations", id: $id, data: { ...data, ...changes }, readers }
+      : { update: "conversations", id: $id, data: changes },
+  ];
 }
 
 async function createListing(
@@ -181,28 +201,75 @@ async function updateListing(
   userId: string,
 ): Promise<GtcActionResult> {
   const { store } = deps;
-  const listing = await ownListing(store, action.listingId, userId);
-  if (!listing) return fail("not_found", "Listing not found");
   const input = action.listing;
-  const shopError = await checkShop(store, input.preferredShopId);
-  if (shopError) return shopError;
+  let game: Game | null = null;
+  let gameChanged = false;
+  let otherThreads: Write[][] = [];
+  const { result } = await save(deps, async () => {
+    const listing = await ownListing(store, action.listingId, userId);
+    if (!listing) return fail("not_found", "Listing not found");
+    const shopError = await checkShop(store, input.preferredShopId);
+    if (shopError) return shopError;
 
-  // Legacy semantics: omitted (or emptied) fields keep their value; preferredShopId can be cleared.
-  const data: Partial<Data<Listing>> = {};
-  if (input.description != null) data.description = input.description;
-  if (input.condition !== undefined) data.condition = input.condition;
-  if (input.price !== undefined) data.price = input.price;
-  if (input.status !== undefined) data.status = input.status;
-  if (input.preferredShopId !== undefined) data.preferredShopId = input.preferredShopId;
-  const gameChanged = input.gameId !== undefined && input.gameId !== listing.gameId;
-  if (gameChanged) {
-    const game = await loadSyncedGame(deps, input.gameId!);
-    if (!game) return fail("invalid_request", "Game not found");
-    Object.assign(data, gameCopy(game));
+    // Legacy semantics: omitted (or emptied) fields keep their value; preferredShopId can be cleared.
+    const data: Partial<Data<Listing>> = {};
+    if (input.description != null) data.description = input.description;
+    if (input.condition !== undefined) data.condition = input.condition;
+    if (input.price !== undefined) data.price = input.price;
+    if (input.preferredShopId !== undefined) data.preferredShopId = input.preferredShopId;
+
+    // The edit form sends every field, so only a different value counts as a change.
+    const priceChanged = input.price !== undefined && input.price !== listing.price;
+    const conditionChanged = input.condition !== undefined && input.condition !== listing.condition;
+    gameChanged = input.gameId !== undefined && input.gameId !== listing.gameId;
+    if (listing.status === "pending" && (priceChanged || conditionChanged || gameChanged)) {
+      return fail(
+        "conflict",
+        "The price, condition and game can't change while a deal is pending.",
+      );
+    }
+    if (gameChanged) {
+      if (await hasHadOffer(store, listing.$id)) {
+        return fail("conflict", "This listing has had an offer, so its game can't change.");
+      }
+      game ??= await loadSyncedGame(deps, input.gameId!);
+      if (!game) return fail("invalid_request", "Game not found");
+      Object.assign(data, gameCopy(game));
+    }
+    if (Object.keys(data).length === 0) return done(listing.$id);
+
+    // Running offers keep their amount; their threads record the old and new price.
+    const threads =
+      priceChanged && listing.status === "open"
+        ? await priceChangeWrites(deps, listing, input.price!)
+        : [];
+    const perCommit = Math.floor((MAX_WRITES - 1) / 2);
+    otherThreads = threads.slice(perCommit);
+    return {
+      id: listing.$id,
+      writes: [
+        { update: "listings", id: listing.$id, data },
+        ...threads.slice(0, perCommit).flat(),
+      ],
+    };
+  });
+  if (!result.ok) return result;
+  // The price is already saved, so a thread that can't record it doesn't fail the edit.
+  for (const writes of otherThreads) {
+    try {
+      await store.commit(writes);
+    } catch (error) {
+      deps.logError(`Unable to record a price change on ${action.listingId}: ${String(error)}`);
+    }
   }
-  if (Object.keys(data).length > 0) await store.updateListing(listing.$id, data);
   if (gameChanged) await store.refreshFilterOptions();
-  return done(listing.$id);
+  return result;
+}
+
+async function hasHadOffer(store: Store, listingId: string): Promise<boolean> {
+  const conversations = await store.listListingConversations(listingId);
+  if (conversations.length === 0) return false;
+  return (await store.listOfferMessages(conversations.map(({ $id }) => $id))).length > 0;
 }
 
 /**
@@ -215,6 +282,9 @@ async function blockAccepts(deps: Deps, listing: Listing): Promise<Failure | nul
     "conflict",
     "An offer on this game was just accepted, so it wasn't deleted.",
   );
+  if (listing.status === "pending") {
+    return fail("conflict", "Cancel the accepted deal before deleting this listing.");
+  }
   const existing = await store.getDeal(listing.$id);
   if (existing) return existing.kind === "offer" && listing.status === "open" ? accepted : null;
   try {
@@ -251,6 +321,7 @@ async function deleteListing(deps: Deps, listingId: string, userId: string) {
   if (!listing) return fail("not_found", "Listing not found");
   const blocked = await blockAccepts(deps, listing);
   if (blocked) return blocked;
+  if (!(await closeThreads(deps, listing))) return BUSY;
   const images = await store.listListingImages(listing.$id);
   await store.deleteListingImages(listing.$id);
   for (const image of images) {
@@ -259,10 +330,6 @@ async function deleteListing(deps: Deps, listingId: string, userId: string) {
     } catch (error) {
       deps.logError(`Unable to delete file ${image.fileId}: ${String(error)}`);
     }
-  }
-  // Conversations about the listing stay, detached from it (legacy ON DELETE SET NULL).
-  for (const conversation of await store.listListingConversations(listing.$id)) {
-    await store.updateConversation(conversation.$id, { listingId: null });
   }
   await store.deleteListing(listing.$id);
   await store.refreshFilterOptions();
@@ -327,44 +394,73 @@ async function startConversation(
     return fail("invalid_request", "Cannot start a conversation with yourself");
   }
   if (!(await store.getUser(recipientId))) return fail("invalid_request", "recipient not found");
-  let listingGameName: string | null = null;
-  if (listingId) {
-    const listing = await store.getListing(listingId);
-    if (!listing || listing.userId !== recipientId) {
-      return fail("invalid_request", "listing does not belong to the recipient");
-    }
-    listingGameName = listing.gameName;
-  }
 
   const pairKey = conversationPairKey(userId, recipientId, listingId);
-  let conversation = await store.findConversationByPairKey(pairKey);
-  let created = false;
-  if (!conversation) {
-    const now = deps.now().toISOString();
-    try {
-      conversation = await store.createConversation({
+  const messageId = deps.newId();
+  const newId = deps.newId();
+  const { result } = await save(deps, async () => {
+    const listing = listingId ? await store.getListing(listingId) : null;
+    if (listingId && (!listing || listing.userId !== recipientId)) {
+      return fail("invalid_request", "listing does not belong to the recipient");
+    }
+    // Someone may have created it at the same time: a refused save then appends to theirs.
+    let conversation = await store.findConversationByPairKey(pairKey);
+    const isNew = !conversation;
+    if (!conversation) {
+      // Threads that already exist stay open, so people can sort out a problem.
+      if (listing?.status === "complete") {
+        return fail("conflict", "This game was already traded.");
+      }
+      if (listing && (await store.getDeal(listing.$id))?.kind === "deleted") {
+        return fail("conflict", "The seller is deleting this listing.");
+      }
+      const now = deps.now().toISOString();
+      conversation = {
+        $id: newId,
+        $createdAt: now,
+        $updatedAt: now,
         participantIds: [userId, recipientId],
         senderId: userId,
         recipientId,
         listingId,
-        listingGameName,
+        listingGameName: listing?.gameName ?? null,
         pairKey,
         lastMessageText: null,
         lastMessageAt: null,
         lastSenderId: null,
         senderLastReadAt: now,
         recipientLastReadAt: now,
-      });
-      created = true;
-    } catch (error) {
-      // Someone created the same conversation at the same time: append to theirs.
-      if (!(error instanceof ConflictError)) throw error;
-      conversation = await store.findConversationByPairKey(pairKey);
-      if (!conversation) throw error;
+      };
     }
-  }
-  await appendMessage(deps, conversation, userId, text);
-  return done(conversation.$id, created);
+    return {
+      id: conversation.$id,
+      created: isNew,
+      writes: messageWrites(deps, { conversation, isNew }, messageId, userId, text),
+    };
+  });
+  if (result.ok) await refreshHasUnread(store, listingId);
+  return result;
+}
+
+async function sendMessage(
+  deps: Deps,
+  action: Extract<ParsedGtcAction, { action: "sendMessage" }>,
+  userId: string,
+): Promise<GtcActionResult> {
+  const messageId = deps.newId();
+  let listingId: string | null = null;
+  const { result } = await save(deps, async () => {
+    const conversation = await loadOwnConversation(deps.store, action.conversationId, userId);
+    if ("ok" in conversation) return conversation;
+    listingId = conversation.listingId;
+    const thread = { conversation, isNew: false };
+    return {
+      id: conversation.$id,
+      writes: messageWrites(deps, thread, messageId, userId, action.text),
+    };
+  });
+  if (result.ok) await refreshHasUnread(deps.store, listingId);
+  return result;
 }
 
 async function ensureProfile({ store }: Deps, userId: string): Promise<GtcActionResult> {
@@ -468,12 +564,8 @@ export async function runAction(
       return addListingImage(deps, action, userId);
     case "startConversation":
       return startConversation(deps, action, userId);
-    case "sendMessage": {
-      const conversation = await loadOwnConversation(store, action.conversationId, userId);
-      if ("ok" in conversation) return conversation;
-      await appendMessage(deps, conversation, userId, action.text);
-      return done(conversation.$id);
-    }
+    case "sendMessage":
+      return sendMessage(deps, action, userId);
     case "markRead": {
       const conversation = await loadOwnConversation(store, action.conversationId, userId);
       if ("ok" in conversation) return conversation;

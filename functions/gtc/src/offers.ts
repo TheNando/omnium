@@ -44,7 +44,8 @@ type Action<Name extends ParsedGtcAction["action"]> = Extract<ParsedGtcAction, {
 
 const MAX_ATTEMPTS = 4;
 const CHANGED = fail("conflict", "This offer changed. Check the latest version and try again.");
-const BUSY = fail("conflict", "Something else changed at the same moment. Try again.");
+const DELETING = fail("conflict", "The seller is deleting this listing.");
+export const BUSY = fail("conflict", "Something else changed at the same moment. Try again.");
 
 // ---------------------------------------------------------------- reading offers
 
@@ -169,9 +170,9 @@ type Plan = { writes: Write[]; id: string; created?: boolean };
  * Saves a plan. A refused commit doesn't say why, so `plan` runs again on fresh data: it either
  * finds what changed and returns the reason, or finds nothing that matters and is saved again.
  */
-async function save(
+export async function save(
   deps: Deps,
-  plan: () => Promise<Plan | Failure>,
+  plan: () => Promise<Plan | GtcActionResult>,
 ): Promise<{ result: GtcActionResult }> {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const next = await plan();
@@ -214,8 +215,8 @@ function settleWrites(
 ): Write[] {
   const offer = offerFromMessages(messages, stored, listing);
   if (!offer) return [];
-  // Only a real deal holds offers, and only its end releases them. Until #44, the owner can still
-  // set the status by hand.
+  // Only a real deal holds offers, and only its end releases them. A listing set to Pending by hand,
+  // before only deals could change the status, has no deal.
   const follows =
     listing.status === "complete" || (listing.status === "pending") === (deal?.kind === "offer");
   // An offer still running when the deal was made is on hold, even if nobody has recorded it yet.
@@ -380,6 +381,8 @@ async function actOnOffer(
     if (!listing || !offer || !offerActions({ conversation, listing, userId, now }).includes(name))
       return refusal({ conversation, offer, listing, userId, now }, name);
     if (changed) return CHANGED;
+    const revives = name === "change" || name === "counter";
+    if (revives && (await store.getDeal(listing.$id))?.kind === "deleted") return DELETING;
     const writes = await plan({ conversation, offer, listing });
     return Array.isArray(writes) ? { writes, id: conversation.$id } : writes;
   });
@@ -399,6 +402,7 @@ export async function makeOffer(
     if (sellerId === userId) {
       return fail("invalid_request", "You can't make an offer on your own game.");
     }
+    if ((await store.getDeal(listingId))?.kind === "deleted") return DELETING;
     const now = deps.now();
     const time = now.toISOString();
     const pairKey = conversationPairKey(userId, sellerId, listingId);
@@ -594,6 +598,88 @@ export function cancelDeal(deps: Deps, action: Action<"cancelDeal">, userId: str
 }
 
 // ---------------------------------------------------------------- listing actions
+
+/**
+ * Before a listing is deleted: closes its running offers and detaches its conversations, which
+ * stay. Returns false when a conversation couldn't be saved; deleting again picks up from there.
+ */
+export async function closeThreads(deps: Deps, listing: Listing): Promise<boolean> {
+  const { store } = deps;
+  for (const { $id } of await store.listListingConversations(listing.$id)) {
+    const { result } = await save(deps, async () => {
+      const stored = await store.getConversation($id);
+      if (!stored) return fail("not_found", "Conversation not found");
+      const { offer, conversation } = await loadOffer(deps, stored, listing);
+      const state = offer && currentOfferState(offer, "open", deps.now());
+      const writes: Write[] =
+        offer && state === "live"
+          ? entryWrites(deps, conversation, {
+              kind: "close",
+              text: "Closed: the listing was deleted.",
+              offer: nextOffer(offer, { state: "closed" }),
+              senderId: listing.userId,
+              automatic: true,
+            })
+          : [];
+      writes.push({ update: "conversations", id: $id, data: { listingId: null } });
+      return { writes, id: $id };
+    });
+    if (!result.ok && result.error !== "not_found") return false;
+  }
+  return true;
+}
+
+/** What a thread with a running offer records when the seller changes the listed price. */
+function priceWrites(
+  deps: Deps,
+  conversation: Conversation,
+  sellerId: string,
+  from: number,
+  to: number,
+): Write[] {
+  const text = `Changed the price from ${formatPrice(from)} to ${formatPrice(to)}`;
+  return [
+    {
+      create: "messages",
+      id: deps.newId(),
+      data: {
+        conversationId: conversation.$id,
+        senderId: sellerId,
+        text,
+        kind: "price",
+        offerAmount: to,
+        offerPreviousAmount: from,
+      },
+      readers: [conversation.senderId, conversation.recipientId],
+    },
+    {
+      update: "conversations",
+      id: conversation.$id,
+      data: {
+        lastMessageText: text,
+        lastMessageAt: deps.now().toISOString(),
+        lastSenderId: sellerId,
+      },
+    },
+  ];
+}
+
+/** The price entries for every thread on the listing whose offer is still running. */
+export async function priceChangeWrites(
+  deps: Deps,
+  listing: Listing,
+  price: number,
+): Promise<Write[][]> {
+  const conversations = await deps.store.listListingConversations(listing.$id);
+  if (conversations.length === 0) return [];
+  const messages = await deps.store.listOfferMessages(conversations.map(({ $id }) => $id));
+  return conversations.flatMap((stored) => {
+    const own = messages.filter((message) => message.conversationId === stored.$id);
+    const offer = offerFromMessages(own, stored, listing);
+    if (!offer || currentOfferState(offer, listing.status, deps.now()) !== "live") return [];
+    return [priceWrites(deps, stored, listing.userId, listing.price, price)];
+  });
+}
 
 /** The entry that ends or reverts the deal's own offer. None when that offer isn't in `from`. */
 async function dealEntry(

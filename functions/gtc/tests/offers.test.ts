@@ -59,7 +59,7 @@ const threadOf = (userId: string) =>
 const offerOf = (userId: string) => conversationOffer(threadOf(userId))!;
 const entriesOf = (userId: string) =>
   [...store.offerMessages.values()]
-    .filter((m) => m.conversationId === threadOf(userId).$id)
+    .filter((m) => m.conversationId === threadOf(userId).$id && m.offerVersion != null)
     .sort((a, b) => a.offerVersion! - b.offerVersion!);
 const kindsOf = (userId: string) => entriesOf(userId).map((m) => m.kind);
 const listing = () => store.listings.get(listingId)!;
@@ -550,6 +550,8 @@ describe("other buyers' offers", () => {
 
 // ---------------------------------------------------------------- races
 
+const creates = (writes: Write[], kind: MessageKind) =>
+  writes.some((w) => "create" in w && w.create === "messages" && w.data.kind === kind);
 const refused = (result: GtcActionResult, message: string) =>
   expect(result).toMatchObject({
     ok: false,
@@ -631,7 +633,7 @@ describe("races", () => {
     expect(await run(on(BUYER).accept(), SELLER)).toMatchObject({ error: "not_found" });
     expect(store.listings.has(listingId)).toBe(false);
     expect(deal()!.kind).toBe("deleted");
-    expect(kindsOf(BUYER)).toEqual(["offer"]);
+    expect(kindsOf(BUYER)).toEqual(["offer", "close"]);
   });
 
   test("accept wins over delete", async () => {
@@ -646,10 +648,11 @@ describe("races", () => {
   test("a delete that stopped halfway blocks accepts and can be run again", async () => {
     const remove = store.deleteListing.bind(store);
     store.deleteListing = () => Promise.reject(new Error("down"));
-    const attached = threadOf(BUYER).listingId;
-    await expect(run({ action: "deleteListing", listingId }, SELLER)).rejects.toThrow("down");
-    store.conversations.get(threadOf(BUYER).$id)!.listingId = attached;
+    store.refuseCommit = (writes) => creates(writes, "close");
+    refused(await run({ action: "deleteListing", listingId }, SELLER), "Try again");
     refused(await run(on(BUYER).accept(), SELLER), "deleting this listing");
+    store.refuseCommit = () => false;
+    await expect(run({ action: "deleteListing", listingId }, SELLER)).rejects.toThrow("down");
     store.deleteListing = remove;
     expect((await run({ action: "deleteListing", listingId }, SELLER)).ok).toBe(true);
   });
@@ -698,9 +701,6 @@ describe("races", () => {
 // ---------------------------------------------------------------- failed commits and crashes
 
 describe("failed commits", () => {
-  const creates = (writes: Write[], kind: MessageKind) =>
-    writes.some((w) => "create" in w && w.create === "messages" && w.data.kind === kind);
-
   test("a commit refused with a 500 is retried when the offer is unchanged", async () => {
     await makes();
     let failures = 1;
@@ -785,10 +785,107 @@ describe("failed commits", () => {
 
 test("a listing set to Pending by hand has no deal, and the seller can still complete it", async () => {
   await makes();
-  await ok({ action: "updateListing", listingId, listing: { status: "pending" } }, SELLER);
+  await store.updateListing(listingId, { status: "pending" });
   refused(await run(on(BUYER).accept(), SELLER), "on hold");
   expect(kindsOf(BUYER)).toEqual(["offer"]);
   await ok(elsewhere(), SELLER);
   await ok(reopen(), SELLER);
   expect(listing().status).toBe("open");
+});
+
+describe("existing actions can't get around offers", () => {
+  const edit = (changes: Record<string, unknown>) =>
+    run({ action: "updateListing", listingId, listing: changes } as GtcAction, SELLER);
+  const remove = () => run({ action: "deleteListing", listingId }, SELLER);
+  const say = (userId: string) =>
+    run({ action: "startConversation", recipientId: SELLER, listingId, text: "Hi" }, userId);
+  const priceEntries = () =>
+    [...store.offerMessages.values()].filter((message) => message.kind === "price");
+
+  test("updateListing refuses a status", () => {
+    expect(() => edit({ status: "pending" })).toThrow("Status is changed");
+  });
+
+  test("the game can't change once there has been an offer, even a withdrawn one", async () => {
+    store.games.set("14", makeGame("14"));
+    await ask();
+    expect((await edit({ gameId: "14" })).ok).toBe(true);
+    await makes();
+    await ok(on(BUYER).withdraw(), BUYER);
+    refused(await edit({ gameId: "13" }), "had an offer");
+    expect(listing().gameId).toBe("14");
+  });
+
+  test("price and condition are frozen while Pending; other fields aren't", async () => {
+    await makes();
+    await ok(on(BUYER).accept(), SELLER);
+    refused(await edit({ price: 900 }), "pending");
+    refused(await edit({ condition: "fair" }), "pending");
+    expect((await edit({ price: PRICE, condition: "good", description: "Sleeved" })).ok).toBe(true);
+    expect(listing()).toMatchObject({ price: PRICE, condition: "good", description: "Sleeved" });
+  });
+
+  test("a price change records both prices on running offers only", async () => {
+    await makes(BUYER, 1100);
+    await makes(RIVAL, 700);
+    await ok(on(RIVAL).withdraw(), RIVAL);
+    expect((await edit({ price: 1200 })).ok).toBe(true);
+    expect(priceEntries()).toMatchObject([
+      { conversationId: threadOf(BUYER).$id, offerPreviousAmount: PRICE, offerAmount: 1200 },
+    ]);
+    expect(offerOf(BUYER)).toMatchObject({ amount: 1100, state: "live", version: 1 });
+    expect(threadOf(BUYER).lastMessageText).toBe("Changed the price from $15 to $12");
+    expect((await run(on(BUYER).accept(), SELLER)).ok).toBe(true);
+  });
+
+  test("a traded listing takes no new threads, and old ones stay open", async () => {
+    await ask();
+    await ok(elsewhere(), SELLER);
+    refused(await say(RIVAL), "already traded");
+    expect((await say(BUYER)).ok).toBe(true);
+  });
+
+  test("delete is refused while Pending", async () => {
+    await makes();
+    await ok(on(BUYER).accept(), SELLER);
+    refused(await remove(), "Cancel the accepted deal");
+    expect(listing().status).toBe("pending");
+    expect(deal()!.kind).toBe("offer");
+  });
+
+  test("delete closes running offers and keeps the threads", async () => {
+    await makes(BUYER, 1100);
+    await makes(RIVAL, 700);
+    await ok(on(RIVAL).reject(), SELLER);
+    expect((await remove()).ok).toBe(true);
+    expect(offerOf(BUYER).state).toBe("closed");
+    expect(offerOf(RIVAL).state).toBe("rejected");
+    expect([...store.conversations.values()].map((c) => c.listingId)).toEqual([null, null]);
+  });
+
+  test("delete that can't close a thread keeps the listing, and can be run again", async () => {
+    await makes();
+    store.refuseCommit = (writes) => creates(writes, "close");
+    refused(await remove(), "Try again");
+    expect(listing()).toBeTruthy();
+    refused(await run(on(BUYER).change(1200), BUYER), "deleting");
+    refused(await say(RIVAL), "deleting");
+    store.refuseCommit = () => false;
+    expect((await remove()).ok).toBe(true);
+    expect(offerOf(BUYER).state).toBe("closed");
+  });
+
+  test("a message and its preview are saved together or not at all", async () => {
+    store.refuseCommit = () => true;
+    refused(await say(BUYER), "Try again");
+    expect(store.conversations.size).toBe(0);
+    expect(store.messages).toHaveLength(0);
+    store.refuseCommit = () => false;
+    await say(BUYER);
+    const conversationId = threadOf(BUYER).$id;
+    store.refuseCommit = () => true;
+    refused(await run({ action: "sendMessage", conversationId, text: "Lost" }, BUYER), "Try again");
+    expect(threadOf(BUYER).lastMessageText).toBe("Hi");
+    expect(store.messages).toHaveLength(1);
+  });
 });

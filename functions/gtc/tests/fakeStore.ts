@@ -62,8 +62,6 @@ export class FakeStore implements Store {
   images: ListingImage[] = [];
   files = new Map<string, FileInfo>();
   conversations = new Map<string, Conversation>();
-  messages: { conversationId: string; senderId: string; text: string; participantIds: string[] }[] =
-    [];
   offerMessages = new Map<string, Message>();
   deals = new Map<string, ListingDeal>();
   /** Who can read each row that a commit created. */
@@ -77,8 +75,18 @@ export class FakeStore implements Store {
   now = () => new Date(stamp());
   filterRefreshes = 0;
   storedGameImages: string[] = [];
-  /** Simulates another request inserting the same pairKey between lookup and insert. */
-  raceOnCreateConversation: Conversation | null = null;
+
+  /** The plain messages, without offer entries. */
+  get messages() {
+    return [...this.offerMessages.values()]
+      .filter((message) => message.kind === "text")
+      .map(({ conversationId, senderId, text, $id }) => ({
+        conversationId,
+        senderId,
+        text,
+        participantIds: this.readers.get(`messages/${$id}`)!,
+      }));
+  }
 
   addUser(id: string, name = id) {
     this.users.set(id, { name });
@@ -212,33 +220,16 @@ export class FakeStore implements Store {
   async findConversationByPairKey(pairKey: string) {
     return [...this.conversations.values()].find((c) => c.pairKey === pairKey) ?? null;
   }
-  async createConversation(data: Data<Conversation>) {
-    if (this.raceOnCreateConversation) {
-      this.conversations.set(this.raceOnCreateConversation.$id, this.raceOnCreateConversation);
-      this.raceOnCreateConversation = null;
-    }
-    if (await this.findConversationByPairKey(data.pairKey)) throw new ConflictError("taken");
-    const conversation = row(`conv${this.conversations.size}`, data);
-    this.conversations.set(conversation.$id, conversation);
-    return conversation;
-  }
   async updateConversation(conversationId: string, data: Partial<Data<Conversation>>) {
     this.conversations.set(conversationId, { ...this.conversations.get(conversationId)!, ...data });
   }
   async listListingConversations(listingId: string) {
     return [...this.conversations.values()].filter((c) => c.listingId === listingId);
   }
-  async createMessage(data: {
-    conversationId: string;
-    senderId: string;
-    text: string;
-    participantIds: string[];
-  }) {
-    this.messages.push(data);
-  }
   async listOfferMessages(conversationIds: string[]) {
     // Newest first, so nothing can rely on the order.
     return [...this.offerMessages.values()]
+      .filter((message) => message.offerVersion != null)
       .filter((message) => conversationIds.includes(message.conversationId))
       .reverse();
   }
