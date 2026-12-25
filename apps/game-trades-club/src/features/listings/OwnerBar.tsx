@@ -1,9 +1,9 @@
 import type { ListingDetail, ListingThread } from "@omnium/appwrite";
-import { useGtcAction, useListingThreads } from "@omnium/query";
+import { useListingThreads } from "@omnium/query";
 import { conversationOffer, currentOfferState, offerActions } from "@omnium/schemas";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Button, CARD, Dialog, LinkButton, cx, errorClass } from "../../components/ui";
-import { errorMessage, firstName, formatPrice } from "../../lib/format";
+import { Button, CARD, Dialog, LinkButton, cx } from "../../components/ui";
+import { firstName, formatPrice } from "../../lib/format";
 import { OfferDialog } from "../threads/OfferDialog";
 import type { OfferView } from "../threads/describeOffer";
 import { offerHistory } from "../threads/offerHistory";
@@ -21,6 +21,7 @@ type OpenDialog =
   /** `about` is what the question was asked about, to notice when that changes. */
   | { kind: "confirm"; about: string; confirmation: Confirmation }
   | { kind: "cancelDeal"; threadId: string }
+  | { kind: "delete"; status: ListingDetail["status"] }
   | { kind: "deleteBlocked" };
 
 const LOOKS = {
@@ -35,9 +36,7 @@ const LOOKS = {
  */
 export function OwnerBar({ listing, meId, isEditing, onEdit }: Props) {
   const query = useListingThreads(listing.$id);
-  const remove = useGtcAction();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [deleteError, setDeleteError] = useState("");
   const rootRef = useRef<HTMLElement>(null);
   /** What opened the dialog, or null once the action went through and its button is outdated. */
   const openerRef = useRef<HTMLElement | null>(null);
@@ -73,24 +72,12 @@ export function OwnerBar({ listing, meId, isEditing, onEdit }: Props) {
   const { tag, color } = LOOKS[status];
 
   const open = (next: OpenDialog) => (event: Event) => {
-    setDeleteError("");
     openerRef.current = event.currentTarget as HTMLElement;
     setDialog(next);
   };
   const close = (done: boolean) => {
     if (done) openerRef.current = null;
     setDialog(null);
-  };
-
-  const handleDelete = async () => {
-    if (!window.confirm("Delete this listing? This cannot be undone.")) return;
-    setDeleteError("");
-    try {
-      await remove.mutateAsync({ action: "deleteListing", listingId: listing.$id });
-      window.location.href = "/browse";
-    } catch (error) {
-      setDeleteError(errorMessage(error, "Unable to delete this listing. Please try again."));
-    }
   };
 
   const markTraded = open({
@@ -195,27 +182,34 @@ export function OwnerBar({ listing, meId, isEditing, onEdit }: Props) {
           ) : null}
           <LinkButton
             class="px-2"
-            disabled={remove.isPending}
-            onClick={status === "pending" ? open({ kind: "deleteBlocked" }) : handleDelete}
+            onClick={open(
+              status === "pending" ? { kind: "deleteBlocked" } : { kind: "delete", status },
+            )}
           >
-            {remove.isPending ? "Deleting…" : "Delete"}
+            Delete
           </LinkButton>
         </div>
       </div>
-      {deleteError ? (
-        <p
-          role="alert"
-          class={cx(
-            errorClass,
-            "mt-3 mb-0 rounded-xl border-2 border-ink bg-surface px-3.5 py-2.5",
-          )}
-        >
-          {deleteError}
-        </p>
-      ) : null}
-
       {dialog?.kind === "confirm" ? (
         <ConfirmDialog {...dialog.confirmation} outdated={dialog.about !== about} onClose={close} />
+      ) : null}
+      {dialog?.kind === "delete" ? (
+        <ConfirmDialog
+          title="Delete this listing?"
+          text="Its photos are removed and this can't be undone. Conversations stay in Messages."
+          confirm="Delete listing"
+          cancel="Cancel"
+          action={{ action: "deleteListing", listingId: listing.$id }}
+          danger
+          busyLabel="Deleting…"
+          failed="The listing wasn't deleted. Try again."
+          outdated={dialog.status !== status}
+          onClose={(done) => {
+            // Stays up until the next page loads: there is no listing left to go back to.
+            if (done) window.location.href = "/browse";
+            else close(false);
+          }}
+        />
       ) : null}
       {dealThread && dealView ? (
         <OfferDialog

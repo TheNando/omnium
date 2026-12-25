@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 
 class GtcActionError extends Error {}
-type Options = { onSuccess?: (id: string) => void };
-const mutate = vi.fn<(action: Record<string, unknown>, options: Options) => void>();
-const mutateAsync = vi.fn();
+const mutate = vi.fn<(action: Record<string, unknown>) => void>();
+const mutateAsync = vi.fn<(action: Record<string, unknown>) => Promise<string>>();
+const never = () => new Promise<string>(() => {});
+const shop = (id: string, name: string) => ({ $id: id, name, city: "Austin", state: "TX" });
+let shops: object[] | undefined;
 let action: { isPending: boolean; error: Error | null };
 let threads: object[] | undefined;
 
@@ -12,6 +14,7 @@ vi.mock("@omnium/query", () => ({
   GtcActionError,
   useGtcAction: () => ({ ...action, mutate, mutateAsync, reset: vi.fn() }),
   useListingThreads: () => ({ data: threads }),
+  useShops: () => ({ data: shops }),
   useConversation: () => ({ isPending: true }),
 }));
 
@@ -50,14 +53,15 @@ const buttons = () => screen.getAllByRole("button").map((item) => item.textConte
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const dialog = () => screen.getByRole("dialog");
 const clickIn = (name: string) => fireEvent.click(within(dialog()).getByRole("button", { name }));
-const sent = () => mutate.mock.lastCall?.[0];
+const sent = () => (mutateAsync.mock.lastCall ?? mutate.mock.lastCall)?.[0];
 
 describe("<OwnerBar />", () => {
   beforeEach(() => {
     action = { isPending: false, error: null };
     threads = [];
     mutate.mockReset();
-    mutateAsync.mockReset();
+    mutateAsync.mockReset().mockImplementation(never);
+    window.location.href = "http://localhost/listings/l1";
   });
   afterEach(cleanup);
 
@@ -190,7 +194,7 @@ describe("<OwnerBar />", () => {
     view.rerender(bar("pending"));
     expect(within(dialog()).getByRole("heading").textContent).toBe("This listing changed");
     clickIn("Close");
-    expect(mutate).not.toHaveBeenCalled();
+    expect(mutateAsync).not.toHaveBeenCalled();
   });
 
   test("a refusal shows its reason", () => {
@@ -206,10 +210,68 @@ describe("<OwnerBar />", () => {
     fireEvent.click(opener);
     clickIn("Cancel");
     await waitFor(() => expect(document.activeElement).toBe(opener));
-    mutate.mockImplementation((_action, options) => options.onSuccess?.("l1"));
+    mutateAsync.mockResolvedValue("l1");
     fireEvent.click(opener);
     clickIn("Reopen listing");
     await waitFor(() => expect(document.activeElement).toBe(region()));
+  });
+
+  test("delete asks first, moves focus into the dialog and back", async () => {
+    render(bar("open"));
+    const opener = screen.getByRole("button", { name: "Delete" });
+    fireEvent.click(opener);
+    expect(within(dialog()).getByRole("heading").textContent).toBe("Delete this listing?");
+    expect(dialog().contains(document.activeElement)).toBe(true);
+    expect(mutateAsync).not.toHaveBeenCalled();
+    clickIn("Cancel");
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  test("a deleted listing goes to Browse, even when it left the page first", async () => {
+    let reply = (_id: string) => {};
+    mutateAsync.mockReturnValue(new Promise((resolve) => (reply = resolve)));
+    const view = render(bar("complete"));
+    click("Delete");
+    clickIn("Delete listing");
+    expect(sent()).toEqual({ action: "deleteListing", listingId: "l1" });
+    // Realtime can report the delete before the reply to it arrives.
+    view.unmount();
+    expect(window.location.pathname).toBe("/listings/l1");
+    reply("l1");
+    await waitFor(() => expect(window.location.pathname).toBe("/browse"));
+  });
+
+  test("a failed delete says so and stays on the page", async () => {
+    mutateAsync.mockRejectedValue(new Error("Failed to fetch"));
+    const view = render(bar("open"));
+    click("Delete");
+    clickIn("Delete listing");
+    action = { isPending: false, error: new Error("Failed to fetch") };
+    view.rerender(bar("open"));
+    expect((await within(dialog()).findByRole("alert")).textContent).toBe(
+      "The listing wasn't deleted. Try again.",
+    );
+    expect(window.location.pathname).toBe("/listings/l1");
+  });
+
+  test("a deal that arrives while deciding stops the delete", () => {
+    const view = render(bar("open"));
+    click("Delete");
+    threads = [person("Dana", "accepted")];
+    view.rerender(bar("pending"));
+    expect(within(dialog()).getByRole("heading").textContent).toBe("This listing changed");
+    expect(within(dialog()).queryByRole("button", { name: "Delete listing" })).toBeNull();
+  });
+
+  test("loading who bought a traded game doesn't interrupt deleting it", () => {
+    threads = undefined;
+    const view = render(bar("complete"));
+    click("Delete");
+    threads = [person("Dana", "traded")];
+    view.rerender(bar("complete"));
+    expect(within(dialog()).getByRole("heading").textContent).toBe("Delete this listing?");
   });
 
   test("closing the edit form returns focus to Edit", async () => {
@@ -223,34 +285,111 @@ describe("<OwnerBar />", () => {
 });
 
 describe("<ListingEditForm />", () => {
+  const onSaved = vi.fn();
   beforeEach(() => {
     action = { isPending: false, error: null };
-    mutateAsync.mockReset();
+    shops = [shop("s1", "Dragon's Lair"), shop("s2", "Tribe")];
+    onSaved.mockReset();
+    mutateAsync.mockReset().mockResolvedValue("l1");
   });
   afterEach(cleanup);
-  const form = (status: string) => (
+  const form = (more: object = {}) => (
     <ListingEditForm
-      listing={{ ...listing, status, description: "Old" } as never}
+      listing={{ ...listing, description: "Old", preferredShop: null, ...more } as never}
       onCancel={vi.fn()}
-      onSaved={vi.fn()}
+      onSaved={onSaved}
     />
   );
-  const price = () => screen.getByLabelText("Price ($)") as HTMLInputElement;
+  const price = () => screen.getByLabelText<HTMLInputElement>("Price (whole dollars)");
+  const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+  const pickup = () => screen.getByLabelText<HTMLSelectElement>("Pickup shop");
+  const description = () => screen.getByLabelText<HTMLTextAreaElement>("Description");
+  const type = (field: HTMLElement, value: string) => fireEvent.input(field, { target: { value } });
+  const save = () => click("Save changes");
+  const saved = () => mutateAsync.mock.lastCall?.[0]["listing"];
 
-  test("locks the agreed price and condition while a deal is pending", () => {
-    const view = render(form("open"));
-    fireEvent.input(price(), { target: { value: "20" } });
-    // The deal can arrive while the form is open.
-    view.rerender(form("pending"));
-    expect(price().disabled).toBe(true);
-    expect(price().value).toBe("15");
-    expect(screen.getByText(/can't change while a deal is pending/)).toBeTruthy();
-    fireEvent.input(screen.getByLabelText("Description"), { target: { value: "New" } });
-    fireEvent.submit(view.container.querySelector("form")!);
+  test("takes focus, and saves what changed", async () => {
+    render(form());
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Edit listing" }));
+    type(price(), "20");
+    fireEvent.click(radio("Good"));
+    fireEvent.change(pickup(), { target: { value: "s2" } });
+    type(description(), " New ");
+    save();
     expect(mutateAsync).toHaveBeenCalledWith({
       action: "updateListing",
       listingId: "l1",
-      listing: { description: "New" },
+      listing: { description: "New", preferredShopId: "s2", condition: "good", price: 2000 },
     });
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  });
+
+  test("clears the description and the pickup shop", () => {
+    render(form({ preferredShop: shop("s1", "Dragon's Lair") }));
+    expect(pickup().value).toBe("s1");
+    fireEvent.change(pickup(), { target: { value: "" } });
+    type(description(), "");
+    save();
+    expect(saved()).toMatchObject({ description: "", preferredShopId: null });
+  });
+
+  test("keeps the listing's shop when the shops haven't loaded", () => {
+    shops = undefined;
+    render(form({ preferredShop: shop("s9", "Far Shop") }));
+    expect(pickup().selectedOptions[0]?.textContent).toContain("Far Shop");
+    save();
+    expect(saved()).toMatchObject({ preferredShopId: "s9" });
+  });
+
+  test("explains a price that can't be saved", () => {
+    render(form());
+    type(price(), "12.50");
+    expect(screen.getByRole("alert").textContent).toBe("Enter a whole dollar amount.");
+    expect(price().getAttribute("aria-invalid")).toBe("true");
+    type(price(), "100001");
+    expect(screen.getByRole("alert").textContent).toBe("Enter $100,000 or less.");
+    type(price(), "");
+    expect(screen.queryByRole("alert")).toBeNull();
+    save();
+    expect(screen.getByRole("alert").textContent).toBe("Enter a whole dollar amount.");
+    expect(document.activeElement).toBe(price());
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  test("leaves an old price with cents alone until it's changed", () => {
+    render(form({ price: 1250 }));
+    expect(price().value).toBe("12.50");
+    save();
+    expect(saved()).not.toHaveProperty("price");
+  });
+
+  test("a failed save keeps what was typed", async () => {
+    mutateAsync.mockRejectedValue(new Error("Failed to fetch"));
+    render(form());
+    type(description(), "New");
+    save();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Your changes weren't saved. Try again.",
+    );
+    expect(description().value).toBe("New");
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  test("locks the agreed price and condition while a deal is pending", () => {
+    const view = render(form());
+    type(price(), "20");
+    fireEvent.click(radio("Good"));
+    // The deal can arrive while the form is open.
+    view.rerender(form({ status: "pending" }));
+    expect(price().disabled).toBe(true);
+    expect(price().value).toBe("15");
+    expect(screen.getByRole("group", { name: "Condition" }).matches(":disabled")).toBe(true);
+    expect(radio("New").checked).toBe(true);
+    expect(screen.getByRole("status").textContent).toContain(
+      "can't change while a deal is pending",
+    );
+    type(description(), "New");
+    save();
+    expect(saved()).toEqual({ description: "New", preferredShopId: null });
   });
 });
