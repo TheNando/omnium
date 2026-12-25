@@ -3,7 +3,9 @@ import type {
   Conversation,
   Game,
   Listing,
+  ListingDeal,
   ListingImage,
+  Message,
   Profile,
   Shop,
   TaxonomyType,
@@ -18,6 +20,22 @@ export type TaxonomyRecord = {
   name: string;
   description: string | null;
 };
+
+type WriteRows = {
+  listings: Listing;
+  listingDeals: ListingDeal;
+  conversations: Conversation;
+  messages: Message;
+};
+/** One change inside a `commit`. `readers` are the only people who can read a created row. */
+export type Write = {
+  [T in keyof WriteRows]:
+    | { create: T; id: string; data: Data<WriteRows[T]>; readers: string[] }
+    | { update: T; id: string; data: Partial<Data<WriteRows[T]>> }
+    | { delete: T; id: string };
+}[keyof WriteRows];
+/** Appwrite's limit for one transaction. */
+export const MAX_WRITES = 100;
 
 /**
  * Everything the `gtc` actions need from Appwrite, as domain operations. `db.ts`
@@ -80,6 +98,18 @@ export interface Store {
     text: string;
     participantIds: string[];
   }): Promise<void>;
+
+  /** Every message that records a version of an offer in these conversations, in any order. */
+  listOfferMessages(conversationIds: string[]): Promise<Message[]>;
+  getDeal(listingId: string): Promise<ListingDeal | null>;
+  /**
+   * Saves every write or none of them. Throws a `ConflictError` when nothing was saved, whatever
+   * reason Appwrite gives: when a taken row id stops a slow commit it answers with a plain 500.
+   * Overlapping commits can both update the same row (appwrite/appwrite#14489), so anything that
+   * only one request may win must also create a row with a fixed id.
+   */
+  commit(writes: Write[]): Promise<void>;
 }
 
+/** Nothing was saved because of, or possibly because of, another request. */
 export class ConflictError extends Error {}

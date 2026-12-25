@@ -20,15 +20,17 @@ import {
   bggAccountSchema,
   conversationSchema,
   gameSchema,
+  listingDealSchema,
   listingImageSchema,
   listingSchema,
+  messageSchema,
   profileSchema,
   shopSchema,
   taxonomySchema,
   type FilterOptions,
 } from "@omnium/schemas";
 import type { z } from "zod";
-import { ConflictError, type Store } from "./store.ts";
+import { ConflictError, MAX_WRITES, type Store, type Write } from "./store.ts";
 
 /**
  * The API address as seen from inside the Function's container. Set the Function
@@ -74,6 +76,27 @@ export async function listAll<S extends z.ZodType>(
   }
 }
 
+const readPermissions = (userIds: string[]) => userIds.map((id) => Permission.read(Role.user(id)));
+
+/** A `Write` as an operation of an Appwrite transaction. */
+function toOperation(write: Write) {
+  if ("create" in write) {
+    const { create, id, data, readers } = write;
+    return {
+      action: "create",
+      databaseId,
+      tableId: GTC_TABLES[create],
+      rowId: id,
+      data: { ...data, $permissions: readPermissions(readers) },
+    };
+  }
+  if ("update" in write) {
+    const { update, id, data } = write;
+    return { action: "update", databaseId, tableId: GTC_TABLES[update], rowId: id, data };
+  }
+  return { action: "delete", databaseId, tableId: GTC_TABLES[write.delete], rowId: write.id };
+}
+
 /** Real `Store` backed by the Function's dynamic API key. */
 export function createStore(client: Client): Store {
   const db = new TablesDB(client);
@@ -87,7 +110,19 @@ export function createStore(client: Client): Store {
     );
   const update = (tableId: string, rowId: string, data: object) =>
     db.updateRow({ databaseId, tableId, rowId, data }).then(() => {});
-  const participantPermissions = (ids: string[]) => ids.map((id) => Permission.read(Role.user(id)));
+  /** Whether a commit whose answer was an error, or got lost, was saved after all. */
+  const wasCommitted = async (transactionId: string) => {
+    try {
+      for (let check = 0; check < 5; check++) {
+        const { status } = await db.getTransaction({ transactionId });
+        if (status !== "committing") return status === "committed";
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+    } catch {
+      // Unknown: callers reload and work out what happened.
+    }
+    return false;
+  };
 
   return {
     getUser: async (userId) => {
@@ -320,7 +355,7 @@ export function createStore(client: Client): Store {
           tableId: GTC_TABLES.conversations,
           rowId: ID.unique(),
           data,
-          permissions: participantPermissions(data.participantIds),
+          permissions: readPermissions(data.participantIds),
         });
         return conversationSchema.parse(row);
       } catch (error) {
@@ -344,8 +379,45 @@ export function createStore(client: Client): Store {
           tableId: GTC_TABLES.messages,
           rowId: ID.unique(),
           data,
-          permissions: participantPermissions(participantIds),
+          permissions: readPermissions(participantIds),
         })
         .then(() => {}),
+
+    listOfferMessages: async (conversationIds) => {
+      const messages = [];
+      for (let start = 0; start < conversationIds.length; start += PAGE) {
+        messages.push(
+          ...(await listAll(
+            db,
+            GTC_TABLES.messages,
+            [
+              Query.equal("conversationId", conversationIds.slice(start, start + PAGE)),
+              Query.greaterThan("offerVersion", 0),
+            ],
+            messageSchema,
+          )),
+        );
+      }
+      return messages;
+    },
+    getDeal: (listingId) => get(GTC_TABLES.listingDeals, listingId, listingDealSchema),
+    commit: async (writes) => {
+      if (writes.length > MAX_WRITES) throw new Error(`Too many writes: ${writes.length}`);
+      const { $id: transactionId } = await db.createTransaction();
+      try {
+        await db.createOperations({ transactionId, operations: writes.map(toOperation) });
+      } catch (error) {
+        // A row to update or delete is already gone.
+        if (hasStatus(error, 404)) throw new ConflictError(`Row not found: ${String(error)}`);
+        throw error;
+      }
+      try {
+        await db.updateTransaction({ transactionId, commit: true });
+      } catch (error) {
+        const refused = hasStatus(error, 409) || hasStatus(error, 404);
+        if (!refused && (await wasCommitted(transactionId))) return;
+        throw new ConflictError(`Commit failed: ${String(error)}`);
+      }
+    },
   };
 }

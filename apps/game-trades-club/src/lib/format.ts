@@ -5,6 +5,8 @@ import {
   type Shop,
 } from "@omnium/schemas";
 
+export { formatPrice } from "@omnium/schemas";
+
 /** Parses a whole-dollar input into cents, or null when invalid. */
 export function dollarsToCents(input: string): number | null {
   const trimmed = input.trim();
@@ -36,12 +38,6 @@ export function formatMemberSince(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-}
-
-/** Formats a price in cents as a dollar amount. */
-export function formatPrice(priceCents: number): string {
-  const dollars = priceCents / 100;
-  return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
 }
 
 /** Formats a shop option label for the select component. */

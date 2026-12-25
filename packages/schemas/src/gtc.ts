@@ -69,6 +69,12 @@ export const STATUS_LABELS: Record<ListingStatus, string> = {
   complete: "Complete",
 };
 
+/** Formats a price in cents as a dollar amount. */
+export function formatPrice(priceCents: number): string {
+  const dollars = priceCents / 100;
+  return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
+}
+
 export const TAXONOMY_TYPES = ["category", "mechanic", "designer", "publisher", "artist"] as const;
 export const taxonomyTypeSchema = z.enum(TAXONOMY_TYPES);
 export type TaxonomyType = z.infer<typeof taxonomyTypeSchema>;
@@ -495,6 +501,26 @@ export function rankGameSearch<T extends { name: string }>(
 
 const listingId = { listingId: idSchema };
 const conversationId = { conversationId: idSchema };
+/** Cents. Not coerced: null or "" must never turn into a $0 offer. */
+const offerAmount = {
+  amount: z
+    .number({ error: "Enter an amount." })
+    .int("Enter an amount.")
+    .min(0, "Enter an amount.")
+    .max(MAX_LISTING_PRICE_CENTS),
+};
+/** The optional message sent along with an offer action. */
+const note = { note: optionalText(MAX_MESSAGE_LENGTH).transform((value) => value ?? null) };
+const offerVersion = z.number().int().min(1);
+/** The version the person saw. When given, the action is refused if the offer has changed since. */
+const seenVersion = { version: offerVersion.optional() };
+/** Answers must say which version they answer, so nobody accepts an amount they didn't see. */
+const answer = {
+  action: z.literal("answerOffer"),
+  ...conversationId,
+  version: offerVersion,
+  ...note,
+};
 
 /** Body of an execution of the `gtc` Function. */
 export const gtcActionSchema = z.discriminatedUnion("action", [
@@ -515,6 +541,30 @@ export const gtcActionSchema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("sendMessage"), ...conversationId, text: messageTextSchema }),
   z.object({ action: z.literal("markRead"), ...conversationId }),
+  // Offers. The rules are in offers.ts.
+  z.object({ action: z.literal("makeOffer"), ...listingId, ...offerAmount, ...note }),
+  z.object({
+    action: z.literal("changeOffer"),
+    ...conversationId,
+    ...seenVersion,
+    ...offerAmount,
+    ...note,
+  }),
+  z.discriminatedUnion("answer", [
+    z.object({ ...answer, answer: z.literal("accept") }),
+    z.object({ ...answer, answer: z.literal("reject") }),
+    z.object({ ...answer, answer: z.literal("counter"), ...offerAmount }),
+  ]),
+  z.object({ action: z.literal("withdrawOffer"), ...conversationId, ...seenVersion, ...note }),
+  z.object({ action: z.literal("cancelDeal"), ...conversationId, ...seenVersion, ...note }),
+  z.object({
+    action: z.literal("completeListing"),
+    ...listingId,
+    // The deal the seller is completing, or null for "traded elsewhere". Required, so a listing
+    // that got a deal a moment ago can't be completed as something the seller didn't see.
+    conversationId: idSchema.nullable(),
+  }),
+  z.object({ action: z.literal("reopenListing"), ...listingId }),
   // Admin only: also clears `preferredShopId` on listings, which admins cannot write directly.
   z.object({ action: z.literal("deleteShop"), shopId: idSchema }),
   // Links (or with null, unlinks) the caller's BGG account and syncs its collection counts.
