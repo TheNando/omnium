@@ -37,22 +37,16 @@ export async function ownListing(store: Store, listingId: string, userId: string
 export const isParticipant = (conversation: Conversation, userId: string) =>
   conversation.senderId === userId || conversation.recipientId === userId;
 
-/** Recomputes the owner-only `hasUnread` flag of a listing from its conversations. */
-export async function refreshHasUnread(store: Store, listingId: string | null) {
-  if (!listingId) return;
-  const listing = await store.getListing(listingId);
-  if (!listing) return;
-  const conversations = await store.listListingConversations(listingId);
-  const hasUnread = conversations.some(
-    (conversation) =>
-      isParticipant(conversation, listing.userId) &&
-      isConversationUnread(conversation, listing.userId),
-  );
-  if (hasUnread !== listing.hasUnread) await store.updateListing(listingId, { hasUnread });
-}
-
 export const readTimeKey = (conversation: Conversation, userId: string) =>
   conversation.senderId === userId ? "senderLastReadAt" : "recipientLastReadAt";
+
+/**
+ * Who a notice written for the seller by the app comes from. It doesn't count as the seller reading
+ * the thread, so when they still have something unread there, it names no sender and stays unread
+ * for both sides.
+ */
+export const automaticSender = (conversation: Conversation, sellerId: string) =>
+  isConversationUnread(conversation, sellerId) ? null : sellerId;
 
 export async function loadOwnConversation(store: Store, conversationId: string, userId: string) {
   const conversation = await store.getConversation(conversationId);

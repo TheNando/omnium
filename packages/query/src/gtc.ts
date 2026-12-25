@@ -24,6 +24,7 @@ export const gtcKeys = {
   profile: (id: string) => ["gtc", "profile", id] as const,
   conversations: ["gtc", "conversations"] as const,
   conversation: (id: string) => ["gtc", "conversations", id] as const,
+  listingThreads: (listingId: string) => ["gtc", "conversations", "listing", listingId] as const,
   existingConversation: (otherId: string, listingId: string | null) =>
     ["gtc", "conversations", "existing", otherId, listingId] as const,
   bggAccount: (userId: string | null) => ["gtc", "bggAccount", userId] as const,
@@ -54,16 +55,25 @@ export function useListings(filters: ListingFilters, { enabled = true } = {}) {
   const viewerId = useViewerId();
   return useQuery({
     queryKey: [...gtcKeys.listings(filters), viewerId],
-    queryFn: () => gtc.listListings(filters, viewerId),
+    queryFn: () => gtc.listListings(filters),
     enabled,
   });
 }
 
+/** A listing, kept live so an accepted offer or a new price shows without a reload. */
 export function useListing(id: string) {
   const viewerId = useViewerId();
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!id) return;
+    return gtc.subscribeToListing(id, () => {
+      void queryClient.invalidateQueries({ queryKey: gtcKeys.listing(id) });
+      void queryClient.invalidateQueries({ queryKey: ["gtc", "listings"] });
+    });
+  }, [id, queryClient]);
   return useQuery({
     queryKey: [...gtcKeys.listing(id), viewerId],
-    queryFn: () => gtc.getListingDetail(id, viewerId),
+    queryFn: () => gtc.getListingDetail(id),
   });
 }
 
@@ -71,7 +81,7 @@ export function useProfile(id: string) {
   const viewerId = useViewerId();
   return useQuery({
     queryKey: [...gtcKeys.profile(id), viewerId],
-    queryFn: () => gtc.getUserProfile(id, viewerId),
+    queryFn: () => gtc.getUserProfile(id),
   });
 }
 
@@ -125,6 +135,31 @@ export function useUnreadCount(): number {
   return data.filter((conversation) => isConversationUnread(conversation, userId)).length;
 }
 
+/** Ids of the signed-in member's own listings with an unread thread. */
+export function useUnreadListingIds(): Set<string> {
+  const userId = useViewerId();
+  const { data } = useConversations();
+  if (!userId || !data) return new Set();
+  return new Set(
+    data.flatMap((c) =>
+      c.listingId && c.recipientId === userId && isConversationUnread(c, userId)
+        ? [c.listingId]
+        : [],
+    ),
+  );
+}
+
+/** The signed-in member's threads on a listing: their own as a buyer, all of them as the seller. */
+export function useListingThreads(listingId: string) {
+  const userId = useViewerId();
+  useConversationSubscription(userId !== null);
+  return useQuery({
+    queryKey: [...gtcKeys.listingThreads(listingId), userId],
+    queryFn: () => gtc.listListingThreads(listingId, userId!),
+    enabled: userId !== null && !!listingId,
+  });
+}
+
 /** Loads a thread and marks it read, like the legacy GET /conversations/:id. */
 export function useConversation(id: string | undefined) {
   const userId = useViewerId();
@@ -151,9 +186,17 @@ export function useExistingConversation(otherId: string, listingId: string | nul
   });
 }
 
-/** Runs any `gtc` Function action. Throws a `GtcActionError` if refused; returns the row id. */
+/**
+ * Runs any `gtc` Function action, offers and deals included. Throws a `GtcActionError` if refused,
+ * with the reason to show, and refetches so the screen matches what refused it. Returns the row id.
+ */
 export function useGtcAction() {
   const queryClient = useQueryClient();
+  const refresh = () =>
+    void queryClient.invalidateQueries({
+      queryKey: gtcKeys.all,
+      predicate: (q) => q.queryKey[1] !== "me",
+    });
   return useMutation({
     mutationFn: async (action: GtcAction) => {
       const result = await gtc.runGtcAction(action);
@@ -167,10 +210,10 @@ export function useGtcAction() {
         return;
       }
       if (action.action === "ensureProfile") return;
-      void queryClient.invalidateQueries({
-        queryKey: gtcKeys.all,
-        predicate: (q) => q.queryKey[1] !== "me",
-      });
+      refresh();
+    },
+    onError: (error) => {
+      if (error instanceof GtcActionError) refresh();
     },
   });
 }

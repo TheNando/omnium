@@ -23,6 +23,7 @@ vi.mock("@omnium/appwrite", () => ({
 vi.mock("@omnium/query", () => ({
   useListings: () => done([]),
   useShops: () => done([]),
+  useUnreadListingIds: () => new Set(),
   useFilterOptions: () => done({ categories: [], mechanics: [] }),
 }));
 

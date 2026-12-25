@@ -23,12 +23,12 @@ import {
 } from "@omnium/schemas";
 import {
   LAST_MESSAGE_PREVIEW_LENGTH,
+  automaticSender,
   done,
   fail,
   loadOwnConversation,
   ownListing,
   readTimeKey,
-  refreshHasUnread,
   type Deps,
   type Failure,
 } from "./common.ts";
@@ -153,7 +153,7 @@ function writeEntry(deps: Deps, conversation: Conversation, entry: Entry) {
     ...offerColumns(offer),
     lastMessageText: text.slice(0, LAST_MESSAGE_PREVIEW_LENGTH),
     lastMessageAt: now,
-    lastSenderId: senderId,
+    lastSenderId: entry.automatic ? automaticSender(conversation, senderId) : senderId,
     ...(entry.automatic ? {} : { [readTimeKey(conversation, senderId)]: now }),
   };
   return { message, changes };
@@ -293,11 +293,6 @@ async function finish(
 ): Promise<GtcActionResult> {
   if (!listingId || (!result.ok && result.error !== "conflict")) return result;
   await trySettle(deps, listingId);
-  try {
-    await refreshHasUnread(deps.store, listingId);
-  } catch (error) {
-    deps.logError(`Unable to update unread state of ${listingId}: ${String(error)}`);
-  }
   return result;
 }
 
@@ -658,7 +653,7 @@ function priceWrites(
       data: {
         lastMessageText: text,
         lastMessageAt: deps.now().toISOString(),
-        lastSenderId: sellerId,
+        lastSenderId: automaticSender(conversation, sellerId),
       },
     },
   ];

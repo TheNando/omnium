@@ -38,7 +38,6 @@ const listing = (id: string, gameName: string, price = 500): ListingCardData => 
   condition: "like_new",
   price,
   status: "open",
-  hasUnread: null,
   minPlayers: 2,
   maxPlayers: 4,
   minPlaytime: 30,

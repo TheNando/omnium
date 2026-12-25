@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { gtcActionSchema, type GtcAction } from "@omnium/schemas";
+import { gtcActionSchema, isConversationUnread, type GtcAction } from "@omnium/schemas";
 import { runAction, type Deps } from "../src/actions.ts";
 import { FakeStore, makeGame } from "./fakeStore.ts";
 import type { GamePageData } from "../src/bgg/gameInfo.ts";
@@ -317,14 +317,13 @@ describe("conversations", () => {
     ).toMatchObject({ id: "racer", created: false });
   });
 
-  test("unread state, hasUnread on the listing, and participant checks", async () => {
+  test("unread state and participant checks", async () => {
     const id = await createAliceListing();
     const started = await run(
       { action: "startConversation", recipientId: "alice", listingId: id, text: "hi" },
       "bob",
     );
     const conversationId = started.ok ? started.id : "";
-    expect(store.listings.get(id)!.hasUnread).toBe(true);
     expect(store.conversations.get(conversationId)).toMatchObject({
       lastSenderId: "bob",
       lastMessageText: "hi",
@@ -337,11 +336,13 @@ describe("conversations", () => {
       error: "forbidden",
     });
 
+    const unread = () => isConversationUnread(store.conversations.get(conversationId)!, "alice");
+    expect(unread()).toBe(true);
     await run({ action: "markRead", conversationId }, "alice");
-    expect(store.listings.get(id)!.hasUnread).toBe(false);
+    expect(unread()).toBe(false);
 
     await run({ action: "sendMessage", conversationId, text: "reply" }, "alice");
-    expect(store.listings.get(id)!.hasUnread).toBe(false);
+    expect(unread()).toBe(false);
     expect(store.messages.map((message) => message.participantIds)).toEqual([
       ["bob", "alice"],
       ["bob", "alice"],

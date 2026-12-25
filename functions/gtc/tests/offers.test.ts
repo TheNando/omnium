@@ -3,6 +3,7 @@ import {
   OFFER_TTL_MS,
   conversationOffer,
   gtcActionSchema,
+  isConversationUnread,
   type GtcAction,
   type GtcActionResult,
   type MessageKind,
@@ -289,7 +290,8 @@ describe("makeOffer", () => {
     expect(store.readers.get(`conversations/${thread.$id}`)).toEqual([BUYER, SELLER]);
     expect(store.readers.get(`messages/${thread.$id}.1`)).toEqual([BUYER, SELLER]);
     expect(store.commits).toHaveLength(1);
-    expect(listing()).toMatchObject({ status: "open", hasUnread: true });
+    expect(listing()).toMatchObject({ status: "open" });
+    expect(isConversationUnread(thread, SELLER)).toBe(true);
   });
 
   test("uses the thread a question already started", async () => {
@@ -473,8 +475,8 @@ describe("other buyers' offers", () => {
       expect(entry.offerAmount).toBe(700);
       expect(JSON.stringify(entry)).not.toMatch(/bob|1100|\$11/);
     }
-    // The buyer hears about it, and the seller's own read time stays where it was.
-    expect(threadOf(RIVAL).lastSenderId).toBe(SELLER);
+    // The seller never read this offer, so the notices name no sender and it stays unread.
+    expect(threadOf(RIVAL).lastSenderId).toBeNull();
   });
 
   test("get a full 7 days back when the deal is cancelled", async () => {
@@ -887,5 +889,27 @@ describe("existing actions can't get around offers", () => {
     refused(await run({ action: "sendMessage", conversationId, text: "Lost" }, BUYER), "Try again");
     expect(threadOf(BUYER).lastMessageText).toBe("Hi");
     expect(store.messages).toHaveLength(1);
+  });
+});
+
+describe("notices written for the seller", () => {
+  const unread = (userId: string) => isConversationUnread(threadOf(RIVAL), userId);
+
+  test("don't hide what the seller hasn't read", async () => {
+    await makes(BUYER, 1100);
+    await makes(RIVAL, 700);
+    await ok(on(BUYER).accept(), SELLER);
+    expect(kindsOf(RIVAL)).toEqual(["offer", "hold"]);
+    expect(unread(SELLER)).toBe(true);
+    expect(unread(RIVAL)).toBe(true);
+  });
+
+  test("don't count as news to a seller who was up to date", async () => {
+    await makes(BUYER, 1100);
+    await makes(RIVAL, 700);
+    await ok({ action: "markRead", conversationId: threadOf(RIVAL).$id }, SELLER);
+    await ok(on(BUYER).accept(), SELLER);
+    expect(unread(SELLER)).toBe(false);
+    expect(unread(RIVAL)).toBe(true);
   });
 });
