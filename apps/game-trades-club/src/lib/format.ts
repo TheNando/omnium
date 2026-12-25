@@ -45,3 +45,8 @@ export function formatShopOptionLabel(shop: Pick<Shop, "name" | "city" | "state"
   const location = [shop.city, shop.state].filter(Boolean).join(", ");
   return `${shop.name} — ${location}`;
 }
+
+/** Formats a date string as a short day, e.g. "Dec 31". */
+export function formatDay(value: string): string {
+  return new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}

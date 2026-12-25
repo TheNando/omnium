@@ -1,16 +1,18 @@
-import { useState } from "preact/hooks";
-import { useExistingConversation, useGtcAction, useListings } from "@omnium/query";
-import { errorMessage } from "../lib/format";
+import { useEffect, useId, useRef, useState } from "preact/hooks";
+import { GtcActionError, useExistingConversation, useGtcAction, useListings } from "@omnium/query";
+import { MAX_MESSAGE_LENGTH } from "@omnium/schemas";
+import { Button, errorClass, fieldClass, labelClass } from "./ui";
 
 type Props = {
   recipientId: string;
   recipientName: string;
+  /** Asks about this listing. Without it, the person can pick one of the recipient's listings. */
   listingId?: string | null;
   onSuccess?: (conversationId: string) => void;
   onCancel?: () => void;
 };
 
-/** Renders a form for starting a conversation with another user. */
+/** Form for messaging another member. Draws no box of its own, so it fits inside a card. */
 export function MessageForm({
   recipientId,
   recipientName,
@@ -18,6 +20,8 @@ export function MessageForm({
   onSuccess,
   onCancel,
 }: Props) {
+  const id = useId();
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
   const [listingId, setListingId] = useState<string | null>(initialListingId ?? null);
   const { data: listings = [] } = useListings(
@@ -26,12 +30,13 @@ export function MessageForm({
   );
   const { data: existing } = useExistingConversation(recipientId, listingId);
   const send = useGtcAction();
-  const loading = send.isPending;
-  const error = send.error ? errorMessage(send.error, "Failed to send message") : "";
+  const sending = send.isPending;
 
-  const handleSubmit = (e: Event) => {
-    e.preventDefault();
-    if (!text.trim()) return;
+  useEffect(() => textRef.current?.focus(), []);
+
+  const handleSubmit = (event: Event) => {
+    event.preventDefault();
+    if (!text.trim() || sending) return;
     send.mutate(
       { action: "startConversation", recipientId, listingId, text: text.trim() },
       { onSuccess: (conversationId) => onSuccess?.(conversationId) },
@@ -39,69 +44,104 @@ export function MessageForm({
   };
 
   return (
-    <div class="bg-base-100 p-6 rounded-xl border border-base-300 shadow-sm">
-      <h3 class="text-lg font-bold mb-4">Message {recipientName}</h3>
+    <form onSubmit={handleSubmit}>
+      {existing ? (
+        <p class="mt-0 mb-4 rounded-xl border-2 border-ink bg-paper px-3.5 py-2.5 text-[15px] leading-normal">
+          You're already talking with {recipientName} about this.{" "}
+          <a href={`/inbox/${existing.$id}`} class="font-bold underline underline-offset-4">
+            Open the conversation
+          </a>
+        </p>
+      ) : null}
 
-      {existing && (
-        <div class="mb-6 p-4 bg-info/10 text-info-content rounded-lg border border-info/20 text-sm">
-          <p class="font-semibold mb-2">You've talked to {recipientName} about this before:</p>
-          <ul class="space-y-1">
-            <li>
-              <a href={`/inbox/${existing.$id}`} class="link link-primary">
-                Resume conversation from {new Date(existing.$createdAt).toLocaleDateString()}
-              </a>
-            </li>
-          </ul>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} class="space-y-4">
-        {!initialListingId && listings.length > 0 && (
-          <div class="form-control w-full">
-            <label class="label">
-              <span class="label-text">Attach a listing (optional)</span>
-            </label>
-            <select
-              class="select select-bordered w-full"
-              value={listingId || ""}
-              onChange={(e) => setListingId((e.target as HTMLSelectElement).value || null)}
-            >
-              <option value="">None</option>
-              {listings.map((l) => (
-                <option key={l.$id} value={l.$id}>
-                  {l.gameName}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <div class="form-control w-full">
-          <label class="label">
-            <span class="label-text">Message</span>
+      {!initialListingId && listings.length > 0 ? (
+        <div class="mb-4">
+          <label class={labelClass} for={`${id}-listing`}>
+            About a game (optional)
           </label>
-          <textarea
-            class="textarea textarea-bordered h-32 w-full"
-            placeholder={`Hi ${recipientName}, I'm interested in...`}
-            value={text}
-            onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
-            required
-          />
+          <select
+            id={`${id}-listing`}
+            class={`${fieldClass} h-12`}
+            value={listingId ?? ""}
+            disabled={sending}
+            onChange={(event) => setListingId(event.currentTarget.value || null)}
+          >
+            <option value="">None</option>
+            {listings.map((listing) => (
+              <option key={listing.$id} value={listing.$id}>
+                {listing.gameName}
+              </option>
+            ))}
+          </select>
         </div>
+      ) : null}
 
-        {error && <p class="text-error text-sm">{error}</p>}
+      <label class={labelClass} for={`${id}-text`}>
+        {initialListingId ? "Question for" : "Message"} {recipientName}
+      </label>
+      <textarea
+        ref={textRef}
+        id={`${id}-text`}
+        class={`${fieldClass} py-3`}
+        rows={3}
+        maxLength={MAX_MESSAGE_LENGTH}
+        placeholder={initialListingId ? "Hi! Is the box in good shape?" : "Hi! I'm interested in…"}
+        value={text}
+        readOnly={sending}
+        onInput={(event) => setText(event.currentTarget.value)}
+        required
+      />
 
-        <div class="flex justify-end gap-3 mt-6">
-          {onCancel && (
-            <button type="button" class="btn btn-ghost" onClick={onCancel} disabled={loading}>
-              Cancel
-            </button>
-          )}
-          <button type="submit" class="btn btn-primary px-8" disabled={loading || !text.trim()}>
-            {loading ? <span class="loading loading-spinner loading-xs" /> : "Send Message"}
-          </button>
-        </div>
-      </form>
-    </div>
+      {send.error ? (
+        <p role="alert" class={`${errorClass} mt-2 mb-0`}>
+          {send.error instanceof GtcActionError
+            ? send.error.message
+            : "Your message didn't send. Try again."}
+        </p>
+      ) : null}
+
+      <div class="mt-4 flex flex-wrap gap-3">
+        {onCancel ? (
+          <Button
+            variant="secondary"
+            size="lg"
+            shadow="none"
+            class="flex-auto"
+            onClick={onCancel}
+            disabled={sending}
+          >
+            Cancel
+          </Button>
+        ) : null}
+        <Button
+          type="submit"
+          size="lg"
+          shadow="flame"
+          class="flex-auto"
+          disabled={sending || !text.trim()}
+        >
+          {sending ? "Sending…" : "Send message"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Shown in place of the form once a message is sent. Takes focus, because the form is gone. */
+export function MessageSent({ conversationId }: { conversationId: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  return (
+    <p
+      ref={ref}
+      tabIndex={-1}
+      role="status"
+      class="mt-4 mb-0 text-[15px] leading-normal outline-none first:mt-0"
+    >
+      <strong>Message sent.</strong>{" "}
+      <a href={`/inbox/${conversationId}`} class="font-bold underline underline-offset-4">
+        Open the conversation
+      </a>
+    </p>
   );
 }

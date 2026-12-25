@@ -2,7 +2,7 @@ import { type GtcUser } from "@omnium/appwrite";
 import { useMe, useProfile, useUnreadListingIds } from "@omnium/query";
 import type { Listing, Profile } from "@omnium/schemas";
 import { useState } from "preact/hooks";
-import { MessageForm } from "../../components/MessageForm";
+import { MessageForm, MessageSent } from "../../components/MessageForm";
 import { ListingCard } from "../../components/ListingCard";
 import { BggSection } from "./BggSection";
 import { formatMemberSince } from "../../lib/format";
@@ -12,7 +12,7 @@ import { signInHref } from "../../lib/signIn";
 export function UsersPage({ id }: { id?: string }) {
   const { data: me = null } = useMe();
   const [showForm, setShowForm] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sentId, setSentId] = useState<string | null>(null);
   const profileQuery = useProfile(id ?? "");
   const profile = profileQuery.data ?? null;
   const loading = !!id && profileQuery.isPending;
@@ -61,8 +61,8 @@ export function UsersPage({ id }: { id?: string }) {
         me={me}
         showForm={showForm}
         setShowForm={setShowForm}
-        sent={sent}
-        setSent={setSent}
+        sentId={sentId}
+        setSentId={setSentId}
       />
       <section class="max-w-5xl mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16 flex flex-col gap-10">
         {me?.id === user.$id && <BggSection />}
@@ -81,6 +81,8 @@ export function UsersPage({ id }: { id?: string }) {
   );
 }
 
+const MESSAGE_CARD = "rounded-2xl border-2 border-ink bg-surface p-6 shadow-hard";
+
 type HeaderProps = {
   user: Profile;
   displayName: string;
@@ -88,8 +90,8 @@ type HeaderProps = {
   me: GtcUser | null;
   showForm: boolean;
   setShowForm: (show: boolean) => void;
-  sent: boolean;
-  setSent: (sent: boolean) => void;
+  sentId: string | null;
+  setSentId: (conversationId: string) => void;
 };
 
 function ProfileHeader({
@@ -99,8 +101,8 @@ function ProfileHeader({
   me,
   showForm,
   setShowForm,
-  sent,
-  setSent,
+  sentId,
+  setSentId,
 }: HeaderProps) {
   return (
     <section class="relative overflow-hidden border-b border-base-300 bg-base-200">
@@ -130,13 +132,9 @@ function ProfileHeader({
         </div>
 
         <div class="w-full md:w-auto md:min-w-[320px]">
-          {sent ? (
-            <div class="p-4 bg-success/10 text-success-content rounded-lg border border-success/20 text-sm">
-              Message sent! Check your{" "}
-              <a href="/inbox" class="link link-primary">
-                Inbox
-              </a>{" "}
-              for replies.
+          {sentId ? (
+            <div class={MESSAGE_CARD}>
+              <MessageSent conversationId={sentId} />
             </div>
           ) : me?.id === user.$id ? (
             <div class="text-right">
@@ -146,12 +144,14 @@ function ProfileHeader({
             </div>
           ) : me ? (
             showForm ? (
-              <MessageForm
-                recipientId={user.$id}
-                recipientName={displayName}
-                onSuccess={() => setSent(true)}
-                onCancel={() => setShowForm(false)}
-              />
+              <div class={MESSAGE_CARD}>
+                <MessageForm
+                  recipientId={user.$id}
+                  recipientName={displayName}
+                  onSuccess={setSentId}
+                  onCancel={() => setShowForm(false)}
+                />
+              </div>
             ) : (
               <button class="btn btn-primary w-full md:w-auto" onClick={() => setShowForm(true)}>
                 Message {displayName}

@@ -10,10 +10,11 @@ import { ListingSummary } from "./ListingSummary";
 
 /** Renders a listing and its seller, images, and messaging actions. */
 export function ListingsPage({ id }: { id?: string }) {
-  const { data: me = null } = useMe();
+  const { data: me = null, isPending: checkingMe } = useMe();
   const listingQuery = useListing(id ?? "");
   const listing = listingQuery.data ?? null;
-  const loading = !!id && listingQuery.isPending;
+  // Wait for the visitor too, so a member never sees the signed-out card first.
+  const loading = !!id && (listingQuery.isPending || checkingMe);
   const failed = !listing && listingQuery.isError;
 
   useDocumentTitle(
@@ -50,7 +51,6 @@ function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | nu
           <ListingSummary
             listing={listing}
             sellerLabel={sellerLabel}
-            sellerInitial={sellerLabel.slice(0, 1).toUpperCase()}
             isOwner={isOwner}
             me={me}
             isEditing={isEditing}
@@ -75,7 +75,7 @@ function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | nu
                 <p class="mt-3 mb-0 text-ink-muted">
                   {isOwner
                     ? "No description yet."
-                    : "No description yet. Message the seller to ask about the box and pieces."}
+                    : "No description yet. Ask the seller about the box and pieces."}
                 </p>
               )}
             </section>
