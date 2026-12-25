@@ -2,11 +2,9 @@ import {
   ALLOWED_IMAGE_TYPES,
   MAX_LISTING_IMAGES,
   conversationPairKey,
-  isConversationUnread,
   type Conversation,
   type Game,
   type GtcActionResult,
-  type GtcErrorCode,
   type Listing,
   type ParsedGtcAction,
 } from "@omnium/schemas";
@@ -20,23 +18,29 @@ import {
 import type { GamePageData } from "./bgg/gameInfo.ts";
 import type { FetchGameInfo } from "./bgg/syncGameInfo.ts";
 import { syncGameInfoIfMissing } from "./bgg/syncGameInfo.ts";
+import {
+  LAST_MESSAGE_PREVIEW_LENGTH,
+  done,
+  fail,
+  loadOwnConversation,
+  ownListing,
+  readTimeKey,
+  refreshHasUnread,
+  type Deps,
+  type Failure,
+} from "./common.ts";
+import {
+  answerOffer,
+  cancelDeal,
+  changeOffer,
+  completeListing,
+  makeOffer,
+  reopenListing,
+  withdrawOffer,
+} from "./offers.ts";
 import { ConflictError, type Data, type Store } from "./store.ts";
 
-export type Deps = {
-  store: Store;
-  fetchGameInfo: FetchGameInfo;
-  fetchCollection: (username: string) => Promise<CollectionItem[]>;
-  newId: () => string;
-  now: () => Date;
-  logError: (message: string) => void;
-};
-
-type Failure = Extract<GtcActionResult, { ok: false }>;
-const fail = (error: GtcErrorCode, message: string): Failure => ({ ok: false, error, message });
-const done = (id: string, created?: boolean): GtcActionResult =>
-  created === undefined ? { ok: true, id } : { ok: true, id, created };
-
-const LAST_MESSAGE_PREVIEW_LENGTH = 500;
+export type { Deps } from "./common.ts";
 
 /** Game fields copied onto a listing so catalog filters run as one query. */
 function gameCopy(game: Game) {
@@ -123,32 +127,6 @@ async function checkShop(store: Store, shopId: string | null | undefined): Promi
   return (await store.getShop(shopId)) ? null : fail("invalid_request", "Shop not found");
 }
 
-async function ownListing(store: Store, listingId: string, userId: string) {
-  const listing = await store.getListing(listingId);
-  // Like the legacy API, someone else's listing looks the same as a missing one.
-  return listing && listing.userId === userId ? listing : null;
-}
-
-const isParticipant = (conversation: Conversation, userId: string) =>
-  conversation.senderId === userId || conversation.recipientId === userId;
-
-/** Recomputes the owner-only `hasUnread` flag of a listing from its conversations. */
-async function refreshHasUnread(store: Store, listingId: string | null) {
-  if (!listingId) return;
-  const listing = await store.getListing(listingId);
-  if (!listing) return;
-  const conversations = await store.listListingConversations(listingId);
-  const hasUnread = conversations.some(
-    (conversation) =>
-      isParticipant(conversation, listing.userId) &&
-      isConversationUnread(conversation, listing.userId),
-  );
-  if (hasUnread !== listing.hasUnread) await store.updateListing(listingId, { hasUnread });
-}
-
-const readTimeKey = (conversation: Conversation, userId: string) =>
-  conversation.senderId === userId ? "senderLastReadAt" : "recipientLastReadAt";
-
 /** Appends a message. Sending also marks the conversation read for the sender. */
 async function appendMessage(deps: Deps, conversation: Conversation, userId: string, text: string) {
   const { store } = deps;
@@ -227,10 +205,52 @@ async function updateListing(
   return done(listing.$id);
 }
 
+/**
+ * Claims the listing's deal row before deleting, so an offer can't be accepted while the listing
+ * goes away. The marker stays behind; a delete that stopped halfway can be run again.
+ */
+async function blockAccepts(deps: Deps, listing: Listing): Promise<Failure | null> {
+  const { store } = deps;
+  const accepted = fail(
+    "conflict",
+    "An offer on this game was just accepted, so it wasn't deleted.",
+  );
+  const existing = await store.getDeal(listing.$id);
+  if (existing) return existing.kind === "offer" && listing.status === "open" ? accepted : null;
+  try {
+    await store.commit([
+      {
+        create: "listingDeals",
+        id: listing.$id,
+        data: {
+          kind: "deleted",
+          sellerId: listing.userId,
+          buyerId: null,
+          conversationId: null,
+          offerVersion: null,
+          amount: null,
+          completedAt: null,
+        },
+        readers: [listing.userId],
+      },
+    ]);
+    return null;
+  } catch (error) {
+    if (!(error instanceof ConflictError)) throw error;
+    const deal = await store.getDeal(listing.$id);
+    if (deal?.kind === "deleted") return null;
+    if (deal?.kind === "offer") return accepted;
+    deps.logError(`Unable to delete listing ${listing.$id}: ${String(error)}`);
+    return fail("conflict", "This listing changed. Reload it and try again.");
+  }
+}
+
 async function deleteListing(deps: Deps, listingId: string, userId: string) {
   const { store } = deps;
   const listing = await ownListing(store, listingId, userId);
   if (!listing) return fail("not_found", "Listing not found");
+  const blocked = await blockAccepts(deps, listing);
+  if (blocked) return blocked;
   const images = await store.listListingImages(listing.$id);
   await store.deleteListingImages(listing.$id);
   for (const image of images) {
@@ -345,13 +365,6 @@ async function startConversation(
   }
   await appendMessage(deps, conversation, userId, text);
   return done(conversation.$id, created);
-}
-
-async function loadOwnConversation(store: Store, conversationId: string, userId: string) {
-  const conversation = await store.getConversation(conversationId);
-  if (!conversation) return fail("not_found", "Conversation not found");
-  if (!isParticipant(conversation, userId)) return fail("forbidden", "Forbidden");
-  return conversation;
 }
 
 async function ensureProfile({ store }: Deps, userId: string): Promise<GtcActionResult> {
@@ -470,6 +483,20 @@ export async function runAction(
       await refreshHasUnread(store, conversation.listingId);
       return done(conversation.$id);
     }
+    case "makeOffer":
+      return makeOffer(deps, action, userId);
+    case "changeOffer":
+      return changeOffer(deps, action, userId);
+    case "answerOffer":
+      return answerOffer(deps, action, userId);
+    case "withdrawOffer":
+      return withdrawOffer(deps, action, userId);
+    case "cancelDeal":
+      return cancelDeal(deps, action, userId);
+    case "completeListing":
+      return completeListing(deps, action, userId);
+    case "reopenListing":
+      return reopenListing(deps, action.listingId, userId);
     case "setBggUsername":
       return setBggUsername(deps, action.username, userId);
     case "refreshBggCollection":

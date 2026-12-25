@@ -3,7 +3,9 @@ import type {
   Conversation,
   Game,
   Listing,
+  ListingDeal,
   ListingImage,
+  Message,
   Profile,
   Shop,
 } from "@omnium/schemas";
@@ -13,6 +15,7 @@ import {
   type FileInfo,
   type Store,
   type TaxonomyRecord,
+  type Write,
 } from "../src/store.ts";
 
 let counter = 0;
@@ -61,6 +64,17 @@ export class FakeStore implements Store {
   conversations = new Map<string, Conversation>();
   messages: { conversationId: string; senderId: string; text: string; participantIds: string[] }[] =
     [];
+  offerMessages = new Map<string, Message>();
+  deals = new Map<string, ListingDeal>();
+  /** Who can read each row that a commit created. */
+  readers = new Map<string, string[]>();
+  commits: Write[][] = [];
+  /** Runs once, right before the next commit is checked: what a rival request does meanwhile. */
+  beforeCommit: (() => Promise<unknown>) | null = null;
+  /** Returns true to refuse a commit without a reason, as Appwrite does with its 500s. */
+  refuseCommit: (writes: Write[]) => boolean = () => false;
+  /** The server's clock, for rows a commit creates. */
+  now = () => new Date(stamp());
   filterRefreshes = 0;
   storedGameImages: string[] = [];
   /** Simulates another request inserting the same pairKey between lookup and insert. */
@@ -221,5 +235,59 @@ export class FakeStore implements Store {
     participantIds: string[];
   }) {
     this.messages.push(data);
+  }
+  async listOfferMessages(conversationIds: string[]) {
+    // Newest first, so nothing can rely on the order.
+    return [...this.offerMessages.values()]
+      .filter((message) => conversationIds.includes(message.conversationId))
+      .reverse();
+  }
+  async getDeal(listingId: string) {
+    return this.deals.get(listingId) ?? null;
+  }
+  /**
+   * All or nothing. Like the Appwrite bug it guards against, it never notices that a row was
+   * updated since the caller read it: only taken ids and missing rows refuse a commit.
+   */
+  async commit(writes: Write[]) {
+    const rival = this.beforeCommit;
+    this.beforeCommit = null;
+    await rival?.();
+    if (writes.length > 100) throw new Error("Too many writes");
+    if (this.refuseCommit(writes)) throw new ConflictError("500: Server Error");
+    const tables = {
+      listings: new Map<string, object>(this.listings),
+      listingDeals: new Map<string, object>(this.deals),
+      conversations: new Map<string, object>(this.conversations),
+      messages: new Map<string, object>(this.offerMessages),
+    };
+    const at = this.now().toISOString();
+    const readers = new Map(this.readers);
+    for (const write of writes) {
+      if ("create" in write) {
+        const table = tables[write.create];
+        if (table.has(write.id)) throw new ConflictError(`${write.id} is taken`);
+        if (write.create === "conversations") {
+          const { pairKey } = write.data;
+          // No await from here on: a commit is atomic.
+          if ([...this.conversations.values()].some((c) => c.pairKey === pairKey))
+            throw new ConflictError("pairKey is taken");
+        }
+        table.set(write.id, { $id: write.id, $createdAt: at, $updatedAt: at, ...write.data });
+        readers.set(`${write.create}/${write.id}`, write.readers);
+      } else {
+        const table = "update" in write ? tables[write.update] : tables[write.delete];
+        const row = table.get(write.id);
+        if (!row) throw new ConflictError(`${write.id} is gone`);
+        if ("update" in write) table.set(write.id, { ...row, ...write.data });
+        else table.delete(write.id);
+      }
+    }
+    this.listings = tables.listings as Map<string, Listing>;
+    this.deals = tables.listingDeals as Map<string, ListingDeal>;
+    this.conversations = tables.conversations as Map<string, Conversation>;
+    this.offerMessages = tables.messages as Map<string, Message>;
+    this.readers = readers;
+    this.commits.push(writes);
   }
 }

@@ -209,7 +209,7 @@ sequenceDiagram
 
 ## 8. Listing status
 
-`status` is a field the owner sets by hand. The app doesn't enforce any transitions.
+`updateListing` still lets the owner set `status` by hand (until #44). The offer actions change it as well: an accept makes a listing Pending, `cancelDeal` and `reopenListing` make it Open, and `completeListing` makes it Complete.
 
 ```mermaid
 stateDiagram-v2
@@ -264,3 +264,26 @@ flowchart TD
   HDR -->|admins| AR["/admin/ranks"]
   X["anything else"] --> NF[NotFound]
 ```
+
+## 9. Offers and deals
+
+The rules are in `packages/schemas/src/offers.ts`; the actions are in `functions/gtc/src/offers.ts`.
+
+```mermaid
+sequenceDiagram
+  actor S as Seller
+  participant FN as gtc Function
+  participant DB as TablesDB
+  S->>FN: answerOffer {conversationId, version, answer: accept}
+  FN->>DB: read listing, conversation, offer messages
+  FN->>FN: offer from its newest message, offerActions(), version = the one seen
+  FN->>DB: one transaction: create listingDeals/<listing>, create messages/<conversation>.<version + 1>, update conversation + listing
+  alt refused (409, 404 or 500)
+    FN->>DB: reload, then retry if nothing relevant changed, else explain
+  end
+  FN->>DB: hold the other buyers' offers, in batches
+```
+
+- Overlapping Appwrite commits can both update the same row (appwrite/appwrite#14489), so the two fixed row ids decide who wins, not the updates.
+- The offer columns on the conversation are a copy for display. Actions decide from the messages, and repair the copy when it is behind.
+- Holding, releasing and closing other offers compares what is stored with the listing, so a run that crashed is finished by the next offer action on that listing. Until then `currentOfferState` gives the right state.

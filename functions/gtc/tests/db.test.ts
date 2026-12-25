@@ -1,0 +1,120 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { createClient, createStore } from "../src/db.ts";
+import { ConflictError, type Store, type Write } from "../src/store.ts";
+
+/** How the stand-in for Appwrite answers each request, by method and path. */
+let answers: Record<string, [status: number, body: object]>;
+let requests: { route: string; body: unknown }[];
+let server: Server;
+let store: Store;
+
+beforeEach(async () => {
+  requests = [];
+  answers = {
+    "POST /tablesdb/transactions": [201, { $id: "tx" }],
+    "POST /tablesdb/transactions/tx/operations": [201, { $id: "tx" }],
+    "PATCH /tablesdb/transactions/tx": [200, { $id: "tx", status: "committed" }],
+  };
+  server = createServer(async (req, res) => {
+    let text = "";
+    for await (const chunk of req) text += String(chunk);
+    const route = `${req.method} ${req.url!.replace("/v1", "")}`;
+    requests.push({ route, body: text ? JSON.parse(text) : null });
+    const [status, body] = answers[route] ?? [404, { message: `No answer for ${route}` }];
+    res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  store = createStore(createClient(`http://127.0.0.1:${port}/v1`, "test", "key"));
+});
+afterEach(() => {
+  server.closeAllConnections();
+  server.close();
+});
+
+const writes: Write[] = [
+  {
+    create: "listingDeals",
+    id: "l1",
+    data: {
+      kind: "elsewhere",
+      sellerId: "alice",
+      buyerId: null,
+      conversationId: null,
+      offerVersion: null,
+      amount: null,
+      completedAt: null,
+    },
+    readers: ["alice"],
+  },
+  { update: "listings", id: "l1", data: { status: "complete" } },
+  { delete: "listingDeals", id: "l2" },
+];
+const commitAnswer = (status: number, transaction?: string) => {
+  answers["PATCH /tablesdb/transactions/tx"] = [status, { message: "Server Error", code: status }];
+  if (transaction) {
+    answers["GET /tablesdb/transactions/tx"] = [200, { $id: "tx", status: transaction }];
+  }
+};
+
+test("commit stages everything in one call, then commits", async () => {
+  await store.commit(writes);
+  expect(requests.map((request) => request.route)).toEqual([
+    "POST /tablesdb/transactions",
+    "POST /tablesdb/transactions/tx/operations",
+    "PATCH /tablesdb/transactions/tx",
+  ]);
+  const row = { databaseId: "gtc", tableId: "listingDeals" };
+  expect(requests[1]!.body).toEqual({
+    operations: [
+      {
+        ...row,
+        action: "create",
+        rowId: "l1",
+        data: expect.objectContaining({
+          kind: "elsewhere",
+          $permissions: ['read("user:alice")'],
+        }),
+      },
+      {
+        databaseId: "gtc",
+        tableId: "listings",
+        action: "update",
+        rowId: "l1",
+        data: { status: "complete" },
+      },
+      { ...row, action: "delete", rowId: "l2" },
+    ],
+  });
+  expect(requests[2]!.body).toEqual({ commit: true });
+});
+
+test.each([
+  ["409", 409, undefined],
+  ["500 that failed", 500, "failed"],
+  ["500 with an unknown outcome", 500, undefined],
+])("a commit refused with a %s is a conflict", async (_, status, transaction) => {
+  commitAnswer(status, transaction);
+  await expect(store.commit(writes)).rejects.toBeInstanceOf(ConflictError);
+});
+
+test("a commit that was saved despite an error answer is a success", async () => {
+  commitAnswer(500, "committed");
+  await store.commit(writes);
+});
+
+test("changing a row that is gone is a conflict; other staging errors are not", async () => {
+  const staging = "POST /tablesdb/transactions/tx/operations";
+  answers[staging] = [404, { message: "Row not found", code: 404 }];
+  await expect(store.commit(writes)).rejects.toBeInstanceOf(ConflictError);
+  answers[staging] = [401, { message: "Missing scope", code: 401 }];
+  await expect(store.commit(writes)).rejects.not.toBeInstanceOf(ConflictError);
+  expect(requests.some((request) => request.route.startsWith("PATCH"))).toBe(false);
+});
+
+test("refuses more than 100 writes before sending anything", async () => {
+  await expect(store.commit(Array.from({ length: 101 }, () => writes[1]!))).rejects.toThrow("101");
+  expect(requests).toEqual([]);
+});
