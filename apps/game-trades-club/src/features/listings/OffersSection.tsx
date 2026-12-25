@@ -1,17 +1,12 @@
 import type { ListingDetail, ListingThread } from "@omnium/appwrite";
 import { useListingThreads } from "@omnium/query";
-import {
-  conversationOffer,
-  currentOfferState,
-  isConversationUnread,
-  offerTurn,
-  type OfferState,
-} from "@omnium/schemas";
+import { isConversationUnread } from "@omnium/schemas";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { Avatar } from "../../components/Avatar";
 import { Button, CARD, cx, errorClass, hintClass } from "../../components/ui";
-import { firstName, formatPrice } from "../../lib/format";
+import { firstName } from "../../lib/format";
 import { Thread } from "../threads/Thread";
+import { offerSummary, standing } from "../threads/standing";
 import { BackLink, PAGE } from "./ListingStates";
 
 type Props = {
@@ -204,14 +199,6 @@ function TabContent({ thread, listing, meId, isSelected = false }: TabContentPro
   );
 }
 
-/** The offer's state now, and whether the seller is the one to answer it. */
-export function standing(thread: ListingThread, listing: ListingDetail, meId: string) {
-  const offer = conversationOffer(thread);
-  if (!offer) return null;
-  const state = currentOfferState(offer, listing.status, new Date());
-  return { offer, state, isMyTurn: state === "live" && offerTurn(thread, offer) === meId };
-}
-
 /** The seller's turn first, or the deal, once there is one. The rest stays newest first. */
 function sortThreads(threads: ListingThread[], listing: ListingDetail, meId: string) {
   const isFirst = (thread: ListingThread) => {
@@ -221,41 +208,13 @@ function sortThreads(threads: ListingThread[], listing: ListingDetail, meId: str
   return [...threads].sort((a, b) => Number(isFirst(b)) - Number(isFirst(a)));
 }
 
-const STATE_PILLS: Record<OfferState, { label: string; color: string }> = {
-  live: { label: "Waiting", color: "bg-line" },
-  held: { label: "On hold", color: "bg-line" },
-  accepted: { label: "Deal", color: "bg-mint" },
-  traded: { label: "Traded", color: "bg-mint" },
-  rejected: { label: "Rejected", color: "bg-line" },
-  withdrawn: { label: "Withdrawn", color: "bg-line" },
-  expired: { label: "Expired", color: "bg-line" },
-  cancelled: { label: "Cancelled", color: "bg-line" },
-  closed: { label: "Closed", color: "bg-line" },
-};
-
 function summarize(thread: ListingThread, listing: ListingDetail, meId: string) {
-  const now = standing(thread, listing, meId);
   const unread = isConversationUnread(thread, meId) ? { label: "New", color: "bg-surface" } : null;
-  if (!now) return { detail: "Question", pill: unread };
-  const { offer, state, isMyTurn } = now;
-  const amount = formatPrice(offer.amount);
-  const previous = thread.offerPreviousAmount;
-  const detail =
-    offer.amount === 0
-      ? "Asked for it"
-      : offer.by === meId
-        ? `${amount}, your counter`
-        : previous !== null && previous !== offer.amount
-          ? `${amount}, was ${formatPrice(previous)}`
-          : offer.amount === listing.price
-            ? `${amount}, full price`
-            : amount;
-  const pill = isMyTurn
-    ? { label: "Your turn", color: "bg-sun" }
-    : state === "accepted"
-      ? STATE_PILLS.accepted
-      : (unread ?? STATE_PILLS[state]);
-  return { detail, pill };
+  const offer = offerSummary(thread, listing, meId);
+  if (!offer) return { detail: "Question", pill: unread };
+  // There is room for one label, so an answer to give or a deal wins over an unread message.
+  const pill = offer.isMyTurn || offer.state === "accepted" ? offer.pill : (unread ?? offer.pill);
+  return { detail: offer.detail, pill };
 }
 
 type ThreadScreenProps = { listing: ListingDetail; meId: string; threadId: string };

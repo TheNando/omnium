@@ -198,6 +198,17 @@ async function listRows<T>(tableId: string, queries: string[], schema: Parser<T>
   return rows.map((row) => schema.parse(row));
 }
 
+/** Rows with these ids, in no particular order. Missing ones are left out. */
+async function listRowsById<T>(tableId: string, ids: string[], schema: Parser<T>): Promise<T[]> {
+  const unique = [...new Set(ids)];
+  const pages: Promise<T[]>[] = [];
+  for (let start = 0; start < unique.length; start += PAGE) {
+    const page = unique.slice(start, start + PAGE);
+    pages.push(listRows(tableId, [Query.equal("$id", page), Query.limit(page.length)], schema));
+  }
+  return (await Promise.all(pages)).flat();
+}
+
 async function listAllRows<T>(tableId: string, queries: string[], schema: Parser<T>): Promise<T[]> {
   const result: T[] = [];
   let cursor: string | undefined;
@@ -514,6 +525,21 @@ export type ListingThread = ConversationItem & {
   offerPreviousAmount: number | null;
 };
 
+/** Adds the previous amounts, which are only on the messages that made the offers. */
+async function withPreviousAmounts(threads: ConversationItem[]): Promise<ListingThread[]> {
+  const offerIds = threads.flatMap((thread) =>
+    thread.offerState === "live" && thread.offerVersion != null
+      ? [offerMessageId(thread.$id, thread.offerVersion)]
+      : [],
+  );
+  const entries = await listRowsById(GTC_TABLES.messages, offerIds, messageSchema);
+  const previous = new Map(entries.map((m) => [m.conversationId, m.offerPreviousAmount ?? null]));
+  return threads.map((thread) => ({
+    ...thread,
+    offerPreviousAmount: previous.get(thread.$id) ?? null,
+  }));
+}
+
 /**
  * The caller's threads on a listing: a buyer gets at most their own, the seller one per buyer.
  * Row permissions do the filtering.
@@ -522,21 +548,29 @@ export async function listListingThreads(
   listingId: string,
   userId: string,
 ): Promise<ListingThread[]> {
-  const threads = await queryConversations(userId, Query.equal("listingId", [listingId]));
-  // The previous amount is only on the message that made the offer, whose id is known.
-  const offerIds = threads.flatMap((thread) =>
-    thread.offerState === "live" && thread.offerVersion != null
-      ? [offerMessageId(thread.$id, thread.offerVersion)]
-      : [],
+  return withPreviousAmounts(
+    await queryConversations(userId, Query.equal("listingId", [listingId])),
   );
-  const entries = offerIds.length
-    ? await listAllRows(GTC_TABLES.messages, [Query.equal("$id", offerIds)], messageSchema)
-    : [];
-  const previous = new Map(entries.map((m) => [m.conversationId, m.offerPreviousAmount ?? null]));
-  return threads.map((thread) => ({
-    ...thread,
-    offerPreviousAmount: previous.get(thread.$id) ?? null,
-  }));
+}
+
+export type InboxThread = ListingThread & {
+  /** Null when there is none or it was deleted, undefined when the listings didn't load. */
+  listing: Listing | null | undefined;
+};
+
+/** All of the caller's threads with their listings. Listings that don't load never hide them. */
+export async function listInboxThreads(userId: string): Promise<InboxThread[]> {
+  const conversations = await listConversations(userId);
+  const listingIds = conversations.flatMap((c) => (c.listingId ? [c.listingId] : []));
+  const [threads, listings] = await Promise.all([
+    withPreviousAmounts(conversations),
+    listRowsById(GTC_TABLES.listings, listingIds, listingSchema).catch(() => null),
+  ]);
+  const byId = new Map(listings?.map((listing) => [listing.$id, listing]));
+  return threads.map((thread) => {
+    if (!thread.listingId) return { ...thread, listing: null };
+    return { ...thread, listing: listings ? (byId.get(thread.listingId) ?? null) : undefined };
+  });
 }
 
 export type ThreadMessage = Message & { sender: Profile | null };
