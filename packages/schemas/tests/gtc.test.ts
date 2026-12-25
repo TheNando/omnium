@@ -36,6 +36,10 @@ describe("listing input", () => {
     expect(updateListingInputSchema.safeParse({}).success).toBe(false);
     expect(updateListingInputSchema.safeParse({ price: 0 }).success).toBe(true);
   });
+  test("update tells emptied text (null) from omitted text", () => {
+    expect(updateListingInputSchema.parse({ description: " " })).toEqual({ description: null });
+    expect(updateListingInputSchema.parse({ price: 0 })).not.toHaveProperty("description");
+  });
 });
 
 describe("shop input", () => {

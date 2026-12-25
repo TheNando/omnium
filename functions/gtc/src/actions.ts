@@ -210,9 +210,9 @@ async function updateListing(
     const shopError = await checkShop(store, input.preferredShopId);
     if (shopError) return shopError;
 
-    // Legacy semantics: omitted (or emptied) fields keep their value; preferredShopId can be cleared.
+    // Omitted fields keep their value. An emptied description or shop arrives as null and clears it.
     const data: Partial<Data<Listing>> = {};
-    if (input.description != null) data.description = input.description;
+    if (input.description !== undefined) data.description = input.description;
     if (input.condition !== undefined) data.condition = input.condition;
     if (input.price !== undefined) data.price = input.price;
     if (input.preferredShopId !== undefined) data.preferredShopId = input.preferredShopId;

@@ -207,6 +207,21 @@ describe("updateListing / deleteListing", () => {
     expect(store.listings.get(id)).toMatchObject({ price: 5, gameId: "14", gameName: "Other" });
   });
 
+  test("an emptied description or shop is cleared, an omitted one is kept", async () => {
+    const id = await createAliceListing();
+    store.addShop("s1");
+    const update = (changes: object) =>
+      run({ action: "updateListing", listingId: id, listing: changes } as GtcAction, "alice");
+    await update({ description: "Sleeved", preferredShopId: "s1" });
+    await update({ price: 5 });
+    expect(store.listings.get(id)).toMatchObject({
+      description: "Sleeved",
+      preferredShopId: "s1",
+    });
+    expect(await update({ description: "  ", preferredShopId: null })).toMatchObject({ ok: true });
+    expect(store.listings.get(id)).toMatchObject({ description: null, preferredShopId: null });
+  });
+
   test("delete removes image rows and files and detaches conversations", async () => {
     const id = await createAliceListing();
     store.addFile("f1", "alice");

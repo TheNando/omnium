@@ -8,19 +8,44 @@ export type Confirmation = {
   confirm: string;
   cancel: string;
   action: GtcAction;
+  /** For something that can't be undone. */
+  danger?: boolean;
+  /** Button text while it runs. */
+  busyLabel?: string;
+  /** Shown when it fails without a reason of its own. */
+  failed?: string;
 };
 
 type Props = Confirmation & {
   /** The listing or its deal changed since this opened, so the question no longer fits. */
   outdated: boolean;
-  /** `done` when the action went through. */
+  /** `done` when the action went through, even if this has left the page by then. */
   onClose: (done: boolean) => void;
 };
 
 /** Asks before one action on a listing, and runs it. */
-export function ConfirmDialog({ title, text, confirm, cancel, action, outdated, onClose }: Props) {
+export function ConfirmDialog({
+  title,
+  text,
+  confirm,
+  cancel,
+  action,
+  danger = false,
+  busyLabel = "Saving…",
+  failed = "That didn't go through. Try again.",
+  outdated,
+  onClose,
+}: Props) {
   const send = useGtcAction();
   const busy = send.isPending || send.isSuccess;
+
+  // Not `mutate` with a callback: that is dropped when this unmounts, and a deleted listing can
+  // leave the page before the reply arrives.
+  const run = () =>
+    send.mutateAsync(action).then(
+      () => onClose(true),
+      () => {}, // Shown through `send.error`.
+    );
 
   // Our own change can arrive before the reply to it does, so that one doesn't count.
   if (outdated && !busy) {
@@ -43,9 +68,7 @@ export function ConfirmDialog({ title, text, confirm, cancel, action, outdated, 
       <p class="mt-2.5 mb-0 text-[15px] leading-normal">{text}</p>
       {send.error ? (
         <p role="alert" class={`${errorClass} mt-3.5 mb-0`}>
-          {send.error instanceof GtcActionError
-            ? send.error.message
-            : "That didn't go through. Try again."}
+          {send.error instanceof GtcActionError ? send.error.message : failed}
         </p>
       ) : null}
       <div class="mt-[18px] flex flex-wrap justify-end gap-3">
@@ -60,11 +83,12 @@ export function ConfirmDialog({ title, text, confirm, cancel, action, outdated, 
         </Button>
         <Button
           size="lg"
-          shadow="flame"
+          variant={danger ? "danger" : "primary"}
+          shadow={danger ? "none" : "flame"}
           disabled={busy}
-          onClick={() => send.mutate(action, { onSuccess: () => onClose(true) })}
+          onClick={run}
         >
-          {busy ? "Saving…" : confirm}
+          {busy ? busyLabel : confirm}
         </Button>
       </div>
     </Dialog>
