@@ -8,6 +8,7 @@ export type {
   GtcUser,
   HeroListing,
   ListingDetail,
+  ListingThread,
   ThreadMessage,
   UserProfile,
 } from "./gtc.ts";

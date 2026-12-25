@@ -50,3 +50,18 @@ export function formatShopOptionLabel(shop: Pick<Shop, "name" | "city" | "state"
 export function formatDay(value: string): string {
   return new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+
+/** Formats a date string as a short day and time, e.g. "Dec 24, 2:18 PM". */
+export function formatDayTime(value: string): string {
+  return new Date(value).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** First word of a member's name, or null when there is no name. */
+export function firstName(name: string | null | undefined): string | null {
+  return name?.trim().split(/\s+/)[0] || null;
+}

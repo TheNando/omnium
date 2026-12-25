@@ -5,9 +5,9 @@ import { useState } from "preact/hooks";
 import { errorMessage, formatCityStateZip } from "../../lib/format";
 import { buildGoogleMapsUrl } from "../../lib/shops";
 import { ShopMap, type ShopMapPoint } from "../../components/ShopMap";
-import { Badge, Button, errorClass } from "../../components/ui";
+import { Badge, Button, CARD, errorClass } from "../../components/ui";
 import { BuyCard } from "./BuyCard";
-import { CARD, ListingHeading } from "./ListingHeading";
+import { ListingHeading } from "./ListingHeading";
 import { SellerCard } from "./SellerCard";
 
 type Props = {

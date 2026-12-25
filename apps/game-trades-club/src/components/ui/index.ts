@@ -7,6 +7,7 @@ export {
   type ButtonSize,
   type ButtonVariant,
 } from "./Button";
+export { CARD, Strip, type StripTone } from "./Card";
 export {
   Chip,
   RemovableChip,
@@ -15,6 +16,7 @@ export {
   type RemovableChipProps,
 } from "./Chip";
 export { cx } from "./cx";
+export { Dialog } from "./Dialog";
 export { Eyebrow, type EyebrowProps } from "./Eyebrow";
 export { errorClass, fieldClass, hintClass, labelClass } from "./form";
 export { PriceSticker, type PriceStickerProps } from "./PriceSticker";
