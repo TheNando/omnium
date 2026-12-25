@@ -170,7 +170,8 @@ export const updateListingInputSchema = z
     gameId: gameIdSchema.optional(),
     condition: conditionSchema.optional(),
     price: intIn("price", 0, MAX_LISTING_PRICE_CENTS).optional(),
-    status: listingStatusSchema.optional(),
+    /** Refused: only the deal actions change a listing's status. */
+    status: z.never({ error: "Status is changed by accepting or completing a deal." }).optional(),
     preferredShopId: optionalText(MAX_IDENTIFIER_LENGTH),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {

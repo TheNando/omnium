@@ -311,7 +311,7 @@ describe("conversations", () => {
       $id: "racer",
       pairKey: "alice:carol:none",
     };
-    store.raceOnCreateConversation = racer;
+    store.beforeCommit = async () => void store.conversations.set(racer.$id, racer);
     expect(
       await run({ action: "startConversation", recipientId: "alice", text: "z" }, "carol"),
     ).toMatchObject({ id: "racer", created: false });
@@ -486,7 +486,7 @@ describe("BoardGameGeek collection", () => {
   test("a completed listing does not count as already listed", async () => {
     await run({ action: "setBggUsername", username: "jane" }, "alice");
     const id = await createAliceListing();
-    await run({ action: "updateListing", listingId: id, listing: { status: "complete" } }, "alice");
+    await run({ action: "completeListing", listingId: id, conversationId: null }, "alice");
     const result = await run({ action: "listBggTrades" }, "alice");
     expect(result.ok && result.trades?.find((t) => t.gameId === "13")?.alreadyListed).toBe(false);
   });

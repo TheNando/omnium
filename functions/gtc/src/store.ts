@@ -88,16 +88,8 @@ export interface Store {
 
   getConversation(conversationId: string): Promise<Conversation | null>;
   findConversationByPairKey(pairKey: string): Promise<Conversation | null>;
-  /** Throws a `ConflictError` when `pairKey` is already taken. */
-  createConversation(data: Data<Conversation>): Promise<Conversation>;
   updateConversation(conversationId: string, data: Partial<Data<Conversation>>): Promise<void>;
   listListingConversations(listingId: string): Promise<Conversation[]>;
-  createMessage(data: {
-    conversationId: string;
-    senderId: string;
-    text: string;
-    participantIds: string[];
-  }): Promise<void>;
 
   /** Every message that records a version of an offer in these conversations, in any order. */
   listOfferMessages(conversationIds: string[]): Promise<Message[]>;
