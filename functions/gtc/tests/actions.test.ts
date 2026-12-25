@@ -317,6 +317,20 @@ describe("conversations", () => {
     ).toMatchObject({ id: "racer", created: false });
   });
 
+  test("a new thread is unread for the recipient even within one millisecond", async () => {
+    deps.now = () => new Date(clock);
+    const started = await run(
+      { action: "startConversation", recipientId: "alice", text: "hi" },
+      "bob",
+    );
+    const thread = () => store.conversations.get(started.ok ? started.id : "")!;
+    expect(isConversationUnread(thread(), "alice")).toBe(true);
+    expect(isConversationUnread(thread(), "bob")).toBe(false);
+
+    await run({ action: "markRead", conversationId: thread().$id }, "alice");
+    expect(isConversationUnread(thread(), "alice")).toBe(false);
+  });
+
   test("unread state and participant checks", async () => {
     const id = await createAliceListing();
     const started = await run(
