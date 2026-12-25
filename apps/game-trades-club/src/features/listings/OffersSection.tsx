@@ -205,7 +205,7 @@ function TabContent({ thread, listing, meId, isSelected = false }: TabContentPro
 }
 
 /** The offer's state now, and whether the seller is the one to answer it. */
-function standing(thread: ListingThread, listing: ListingDetail, meId: string) {
+export function standing(thread: ListingThread, listing: ListingDetail, meId: string) {
   const offer = conversationOffer(thread);
   if (!offer) return null;
   const state = currentOfferState(offer, listing.status, new Date());

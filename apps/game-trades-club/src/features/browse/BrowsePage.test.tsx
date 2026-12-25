@@ -20,8 +20,12 @@ const done = <T,>(data: T): QueryState<T> => ({
 vi.mock("@omnium/appwrite", () => ({
   gtc: { listingThumbUrl: (id: string) => id, gameThumbUrl: (id: string) => id },
 }));
+const asked = vi.fn();
 vi.mock("@omnium/query", () => ({
-  useListings: () => done([]),
+  useListings: (filters: unknown) => {
+    asked(filters);
+    return done([]);
+  },
   useShops: () => done([]),
   useUnreadListingIds: () => new Set(),
   useFilterOptions: () => done({ categories: [], mechanics: [] }),
@@ -54,4 +58,14 @@ describe("<BrowsePage /> mobile filters toggle", () => {
     render(<BrowsePage />);
     expect(toggle().textContent).toContain("2 active");
   });
+});
+
+test("Browse and its total leave out traded games", () => {
+  window.history.replaceState(null, "", "/browse?players=2");
+  asked.mockClear();
+  render(<BrowsePage />);
+  expect(asked).toHaveBeenCalledWith({ players: 2, available: true });
+  expect(asked).toHaveBeenCalledWith({ available: true });
+  expect(asked.mock.calls.every(([filters]) => filters.available)).toBe(true);
+  cleanup();
 });

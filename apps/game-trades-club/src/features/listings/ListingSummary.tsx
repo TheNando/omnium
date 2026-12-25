@@ -1,11 +1,9 @@
 import { type GtcUser, type ListingDetail } from "@omnium/appwrite";
-import { useGtcAction } from "@omnium/query";
-import { STATUS_LABELS, type Shop } from "@omnium/schemas";
-import { useState } from "preact/hooks";
-import { errorMessage, formatCityStateZip } from "../../lib/format";
+import type { Shop } from "@omnium/schemas";
+import { formatCityStateZip } from "../../lib/format";
 import { buildGoogleMapsUrl } from "../../lib/shops";
 import { ShopMap, type ShopMapPoint } from "../../components/ShopMap";
-import { Badge, Button, CARD, errorClass } from "../../components/ui";
+import { CARD } from "../../components/ui";
 import { BuyCard } from "./BuyCard";
 import { ListingHeading } from "./ListingHeading";
 import { SellerCard } from "./SellerCard";
@@ -15,80 +13,29 @@ type Props = {
   sellerLabel: string;
   isOwner: boolean;
   me: GtcUser | null;
-  isEditing: boolean;
-  onEdit: () => void;
 };
 
 /** Right column: price and ways to get the game, the seller, and the pickup shop. */
-export function ListingSummary({ listing, sellerLabel, isOwner, me, isEditing, onEdit }: Props) {
+export function ListingSummary({ listing, sellerLabel, isOwner, me }: Props) {
   return (
     <div class="flex flex-col gap-6">
       {isOwner ? (
-        <OwnerCard listing={listing} isEditing={isEditing} onEdit={onEdit} />
+        <>
+          <div class={CARD}>
+            <ListingHeading listing={listing} />
+          </div>
+          <p class="m-0 rounded-xl border-2 border-dashed border-ink px-[18px] py-3.5 text-sm leading-normal text-ink-muted">
+            Other members see this page without your offers and conversations.
+          </p>
+        </>
       ) : (
-        <BuyCard listing={listing} me={me} />
+        <>
+          <BuyCard listing={listing} me={me} />
+          <SellerCard listing={listing} sellerLabel={sellerLabel} />
+        </>
       )}
-      <SellerCard listing={listing} sellerLabel={sellerLabel} />
       {listing.preferredShop ? <PreferredShopCard shop={listing.preferredShop} /> : null}
     </div>
-  );
-}
-
-/** What the seller sees in place of the buy card. */
-function OwnerCard({
-  listing,
-  isEditing,
-  onEdit,
-}: Pick<Props, "listing" | "isEditing" | "onEdit">) {
-  const action = useGtcAction();
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
-
-  const handleDelete = async () => {
-    if (deleting) return;
-    const confirmed = window.confirm("Delete this listing? This cannot be undone.");
-    if (!confirmed) return;
-
-    setDeleting(true);
-    setDeleteError("");
-    try {
-      await action.mutateAsync({ action: "deleteListing", listingId: listing.$id });
-      window.location.href = "/browse";
-    } catch (error) {
-      setDeleteError(errorMessage(error, "Unable to delete this listing. Please try again."));
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  return (
-    <section class={CARD} aria-label="Your listing">
-      <ListingHeading listing={listing}>
-        {listing.status !== "open" ? <Badge>{STATUS_LABELS[listing.status]}</Badge> : null}
-      </ListingHeading>
-      <p class="mt-4 mb-0 text-[15px] text-ink-muted">This is your listing.</p>
-      {isEditing ? null : (
-        <div class="mt-4 flex gap-3">
-          <Button variant="secondary" shadow="none" onClick={onEdit} disabled={deleting}>
-            Edit
-          </Button>
-          <Button
-            variant="secondary"
-            shadow="none"
-            class="text-flame-strong!"
-            onClick={handleDelete}
-            disabled={deleting}
-          >
-            {deleting ? "Deleting…" : "Delete"}
-          </Button>
-        </div>
-      )}
-      {deleteError ? (
-        <p role="alert" class={`${errorClass} mt-3 mb-0`}>
-          {deleteError}
-        </p>
-      ) : null}
-    </section>
   );
 }
 

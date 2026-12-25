@@ -11,7 +11,7 @@ const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap
 export function FreshListings() {
   const fresh = useHeroListings();
   // Same query as the Browse page total, so the two share a cache entry.
-  const total = useListings({});
+  const total = useListings({ available: true });
   const count = total.data?.length;
   const listings = fresh.data;
 

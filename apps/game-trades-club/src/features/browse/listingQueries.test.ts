@@ -65,6 +65,14 @@ describe("listingQueries for the Browse filter tokens", () => {
     ]);
   });
 
+  test("available leaves out traded games, and keeps Pending ones", () => {
+    expect(JSON.parse(gtc.listingQueries({ available: true })[1]!)).toEqual({
+      method: "equal",
+      attribute: "status",
+      values: ["open", "pending"],
+    });
+  });
+
   test("rating tokens pick the rating column", () => {
     expect(queriesFor({ minRating: "7" })).toEqual([
       { method: "greaterThanEqual", attribute: "rating", values: [7] },

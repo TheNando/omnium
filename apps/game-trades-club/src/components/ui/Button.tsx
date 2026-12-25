@@ -6,7 +6,7 @@ import type {
 } from "preact";
 import { cx } from "./cx";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "accent";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "accent" | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
 /** Color of the hard offset shadow, or `none`. */
 export type ButtonShadow = "ink" | "flame" | "sea" | "sun" | "none";
@@ -26,6 +26,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   secondary: "lift border-ink bg-surface text-ink",
   ghost: "border-transparent text-ink decoration-2 underline-offset-4 hover:underline",
   accent: "lift border-ink bg-sun text-ink",
+  danger: "lift border-ink bg-flame-strong text-surface",
 };
 
 const SIZES: Record<ButtonSize, string> = {

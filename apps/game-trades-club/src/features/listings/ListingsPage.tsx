@@ -10,6 +10,7 @@ import { ListingGallery } from "./ListingGallery";
 import { BackLink, COLUMNS, ListingProblem, ListingSkeleton, PAGE } from "./ListingStates";
 import { ListingSummary } from "./ListingSummary";
 import { OffersSection, ThreadScreen } from "./OffersSection";
+import { OwnerBar } from "./OwnerBar";
 
 /** Renders a listing and its seller, images, and messaging actions. */
 export function ListingsPage({ id }: { id?: string }) {
@@ -33,7 +34,9 @@ export function ListingsPage({ id }: { id?: string }) {
 }
 
 function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | null }) {
-  const [isEditing, setIsEditing] = useState(false);
+  const [editRequested, setIsEditing] = useState(false);
+  // A traded listing has nothing left to edit, even when the trade came from another tab.
+  const isEditing = editRequested && listing.status !== "complete";
   const sellerLabel = listing.seller?.name ?? "A neighbor";
   const isOwner = me !== null && me.id === listing.userId;
   const wide = useMediaQuery("(min-width: 768px)");
@@ -50,13 +53,21 @@ function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | nu
     <div class={PAGE}>
       <BackLink />
       {isOwner ? (
-        <OffersSection
-          key={wide ? "tabs" : "list"}
-          listing={listing}
-          meId={me.id}
-          wide={wide}
-          threadId={lastThreadId.current}
-        />
+        <>
+          <OwnerBar
+            listing={listing}
+            meId={me.id}
+            isEditing={isEditing}
+            onEdit={() => setIsEditing(true)}
+          />
+          <OffersSection
+            key={wide ? "tabs" : "list"}
+            listing={listing}
+            meId={me.id}
+            wide={wide}
+            threadId={lastThreadId.current}
+          />
+        </>
       ) : null}
       {/* DOM order is the mobile order: pictures, summary, then the details. */}
       <div class={COLUMNS}>
@@ -69,14 +80,7 @@ function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | nu
           />
         </div>
         <div class="min-w-0 lg:row-span-2">
-          <ListingSummary
-            listing={listing}
-            sellerLabel={sellerLabel}
-            isOwner={isOwner}
-            me={me}
-            isEditing={isEditing}
-            onEdit={() => setIsEditing(true)}
-          />
+          <ListingSummary listing={listing} sellerLabel={sellerLabel} isOwner={isOwner} me={me} />
         </div>
         <div class="flex min-w-0 flex-col gap-7">
           {isEditing ? (

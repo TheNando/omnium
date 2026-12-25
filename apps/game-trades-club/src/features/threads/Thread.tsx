@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import {
   Button,
   CARD,
+  LinkButton,
   Strip,
   cx,
   errorClass,
@@ -279,6 +280,15 @@ function Controls({ view, actions, open, sending, onResend }: ControlsProps) {
     );
   }
 
+  // The seller cancels from the bar above their listing.
+  if (role === "buyer" && can("cancelDeal")) {
+    return (
+      <p class="mt-2.5 mb-0">
+        <LinkButton onClick={open("cancelDeal")}>Cancel deal</LinkButton>
+      </p>
+    );
+  }
+
   if (state === "closed" && role === "buyer") {
     return (
       <div class={ROW}>
@@ -311,13 +321,7 @@ function Controls({ view, actions, open, sending, onResend }: ControlsProps) {
   if (state === "held") {
     return (
       <p class="mt-2.5 mb-0">
-        <button
-          type="button"
-          class="inline-flex min-h-11 cursor-pointer items-center text-[15px] font-bold underline decoration-2 underline-offset-4"
-          onClick={open("withdraw")}
-        >
-          Withdraw {noun}
-        </button>
+        <LinkButton onClick={open("withdraw")}>Withdraw {noun}</LinkButton>
       </p>
     );
   }

@@ -306,7 +306,7 @@ export function toListingFilters(state: GamesFilterState): ListingFilters {
     filters.ratingType = state.ratingType;
   }
   if (state.shopId !== "") filters.preferredShopId = state.shopId;
-  // Left out for the default so the unfiltered view shares its cache entry with `{}`.
+  // Left out for the default so the unfiltered view shares its cache entry with the total.
   if (state.sort !== DEFAULT_SORT) filters.sort = state.sort;
   return filters;
 }

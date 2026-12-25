@@ -218,6 +218,8 @@ export const listingFiltersSchema = z.object({
   q: z.string().trim().max(200).optional(),
   userId: z.string().trim().min(1).max(MAX_IDENTIFIER_LENGTH).optional(),
   status: listingStatusSchema.optional(),
+  /** Leaves out traded games: only Open and Pending listings. */
+  available: z.literal(true).optional(),
   /** Only listings whose seller prefers this pickup shop: `preferredShopId == id`. */
   preferredShopId: z.string().trim().min(1).max(MAX_IDENTIFIER_LENGTH).optional(),
   conditions: z.array(conditionSchema).optional(),

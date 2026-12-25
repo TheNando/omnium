@@ -303,6 +303,44 @@ describe("<Thread />", () => {
     expect(buttons()).toEqual(["Withdraw offer", "Send message"]);
   });
 
+  test("the buyer can cancel an accepted deal, with a message", () => {
+    const deal = { offerState: "accepted", offerVersion: 3 };
+    render(thread("dana", deal, { status: "pending" }));
+    expect(buttons()).toEqual(["Cancel deal", "Send message"]);
+    click("Cancel deal");
+    expect(dialog().textContent).toContain("Nando is told, and the game is available again.");
+    type("Message (optional)", "Sorry, plans changed");
+    clickIn("Cancel deal");
+    expect(sent()).toEqual({
+      action: "cancelDeal",
+      conversationId: "c1",
+      version: 3,
+      note: "Sorry, plans changed",
+    });
+  });
+
+  test("a deal can't be cancelled once traded, or from the seller's thread", () => {
+    render(thread("dana", { offerState: "traded" }, { status: "complete" }));
+    expect(buttons()).toEqual(["Send message"]);
+    cleanup();
+    render(thread("nando", { offerState: "accepted" }, { status: "pending" }));
+    expect(buttons()).toEqual(["Send message"]);
+  });
+
+  test("cancelling a deal the seller already ended says so", () => {
+    const deal = { offerState: "accepted", offerVersion: 3 };
+    const view = render(thread("dana", deal, { status: "pending" }));
+    click("Cancel deal");
+    view.rerender(
+      thread("dana", { offerState: "traded", offerVersion: 4 }, { status: "complete" }),
+    );
+    expect(within(dialog()).getByRole("heading").textContent).toBe("Traded: it's yours");
+    expect(dialog().textContent).toContain("The deal wasn't cancelled.");
+    view.rerender(thread("dana", { offerState: "cancelled", offerVersion: 4 }));
+    expect(within(dialog()).getByRole("heading").textContent).toBe("The deal was cancelled");
+    expect(dialog().textContent).not.toContain("wasn't cancelled");
+  });
+
   test("closing a dialog returns focus to its button, finishing it to the thread", async () => {
     render(thread("nando"));
     const opener = button("Reject");
