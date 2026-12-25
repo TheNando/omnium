@@ -24,6 +24,7 @@ export const gtcKeys = {
   profile: (id: string) => ["gtc", "profile", id] as const,
   conversations: ["gtc", "conversations"] as const,
   conversation: (id: string) => ["gtc", "conversations", id] as const,
+  inboxThreads: ["gtc", "conversations", "inbox"] as const,
   listingThreads: (listingId: string) => ["gtc", "conversations", "listing", listingId] as const,
   existingConversation: (otherId: string, listingId: string | null) =>
     ["gtc", "conversations", "existing", otherId, listingId] as const,
@@ -157,6 +158,17 @@ export function useListingThreads(listingId: string) {
     queryKey: [...gtcKeys.listingThreads(listingId), userId],
     queryFn: () => gtc.listListingThreads(listingId, userId!),
     enabled: userId !== null && !!listingId,
+  });
+}
+
+/** All of the signed-in member's threads, with the listing each one is about. */
+export function useInboxThreads() {
+  const userId = useViewerId();
+  useConversationSubscription(userId !== null);
+  return useQuery({
+    queryKey: [...gtcKeys.inboxThreads, userId],
+    queryFn: () => gtc.listInboxThreads(userId!),
+    enabled: userId !== null,
   });
 }
 

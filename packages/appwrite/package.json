@@ -7,6 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "test": "vp test",
     "check": "vp check"
   },
   "dependencies": {

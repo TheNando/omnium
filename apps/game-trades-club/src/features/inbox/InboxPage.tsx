@@ -1,231 +1,259 @@
-import { useConversation, useConversations, useGtcAction, useMe } from "@omnium/query";
-import { isConversationUnread } from "@omnium/schemas";
-import { useState } from "preact/hooks";
-import { errorMessage } from "../../lib/format";
+import type { InboxThread } from "@omnium/appwrite";
+import { useInboxThreads, useListing, useMe } from "@omnium/query";
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
+import { Avatar } from "../../components/Avatar";
+import { Button, CARD, cx } from "../../components/ui";
+import { firstName } from "../../lib/format";
+import { signInHref } from "../../lib/signIn";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { useMediaQuery } from "../../lib/useMediaQuery";
+import { BackLink, PAGE } from "../listings/ListingStates";
+import { Thread } from "../threads/Thread";
+import { ConversationList, isMyTurn } from "./ConversationList";
+import { ConversationListing } from "./ConversationListing";
 
-/** Renders the current user's conversation inbox and active message thread. */
+/** The member's conversations across all listings, with the open one beside or instead of the list. */
 export function InboxPage({ id }: { id?: string }) {
-  const { data: me } = useMe();
-  const conversationsQuery = useConversations();
-  const conversations = conversationsQuery.data ?? [];
-  const thread = useConversation(id);
-  const activeConversation = thread.data ?? null;
-  const send = useGtcAction();
-  const [replyText, setReplyText] = useState("");
-  const sending = send.isPending;
-  const loading = conversationsQuery.isPending || (!!id && thread.isPending);
-  const error = conversationsQuery.isError
-    ? "Failed to load inbox"
-    : thread.isError || (id && thread.data === null)
-      ? "Failed to load conversation"
-      : "";
+  const me = useMe();
+  const query = useInboxThreads();
+  const wide = useMediaQuery("(min-width: 768px)");
+  useDocumentTitle("Messages");
 
-  const handleReply = (e: Event) => {
-    e.preventDefault();
-    if (!id || !replyText.trim() || sending) return;
-    send.mutate(
-      { action: "sendMessage", conversationId: id, text: replyText.trim() },
-      {
-        onSuccess: () => setReplyText(""),
-        onError: (err) => alert(errorMessage(err, "Failed to send message")),
-      },
+  // Back from a person's screen on a phone: put focus on their row again.
+  const listRef = useRef<HTMLElement>(null);
+  const lastId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!id && !wide && lastId.current) {
+      listRef.current?.querySelector<HTMLElement>(`[data-thread="${lastId.current}"]`)?.focus();
+    }
+    lastId.current = id;
+  }, [id, wide]);
+
+  if (me.data === null) {
+    return (
+      <Page>
+        <Notice
+          title="Sign in to see your messages"
+          text="Offers and questions about games are private to the two people in them."
+        >
+          <Button href={signInHref(id ? `/inbox/${id}` : "/inbox")}>Sign in</Button>
+        </Notice>
+      </Page>
     );
-  };
-
-  if (!me && !conversationsQuery.isPending) {
-    return <div class="p-8 text-center">Sign in to see your messages.</div>;
+  }
+  if (!me.data || !query.data) {
+    const failed = me.isError || query.isError;
+    return (
+      <Page>
+        {failed ? (
+          <Notice
+            alert
+            title="Your messages didn't load"
+            text="Check your connection and try again."
+          >
+            <Button onClick={() => void (me.isError ? me : query).refetch()}>Try again</Button>
+          </Notice>
+        ) : (
+          <ListSkeleton />
+        )}
+      </Page>
+    );
   }
 
-  if (loading && conversations.length === 0) {
-    return <div class="p-8 text-center">Loading inbox...</div>;
+  const meId = me.data.id;
+  const threads = query.data;
+  const thread = threads.find((item) => item.$id === id);
+  const conversation = thread ? (
+    <Conversation key={thread.$id} thread={thread} meId={meId} />
+  ) : id && query.isFetching ? (
+    <p role="status" class="m-0 text-ink-muted">
+      Loading conversation…
+    </p>
+  ) : id ? (
+    <Notice
+      alert
+      title="We can't find that conversation"
+      text="The link may be wrong, or it belongs to another account."
+    >
+      <Button href="/inbox">All messages</Button>
+    </Notice>
+  ) : null;
+
+  if (id && !wide) {
+    return (
+      <div class={PAGE}>
+        <BackLink href="/inbox">All messages</BackLink>
+        {thread ? <PersonHeading key={thread.$id} thread={thread} /> : null}
+        {conversation}
+      </div>
+    );
   }
 
+  if (threads.length === 0 && !id) {
+    return (
+      <Page>
+        <Notice
+          title="No messages yet"
+          text="Ask about a game or make an offer, and the conversation shows up here. So does anyone who writes about a game you list."
+        >
+          <Button href="/browse">Browse games</Button>
+          <Button href="/add-listing" variant="secondary" shadow="none">
+            Sell a game
+          </Button>
+        </Notice>
+      </Page>
+    );
+  }
+
+  const list = <ConversationList threads={threads} meId={meId} openId={id} />;
+  if (!wide) {
+    return (
+      <Page>
+        <nav ref={listRef} aria-label="Conversations">
+          {list}
+        </nav>
+      </Page>
+    );
+  }
   return (
-    <div class="max-w-6xl mx-auto px-4 md:px-8 py-8 flex flex-col md:flex-row gap-6 h-[calc(100vh-8rem)]">
-      {/* Sidebar */}
-      <div class={`w-full md:w-80 shrink-0 flex flex-col ${id ? "hidden md:flex" : "flex"}`}>
-        <h1 class="text-2xl font-bold mb-6">Messages</h1>
-        <div class="flex-1 overflow-y-auto space-y-2 pr-2">
-          {conversations.length === 0 ? (
-            <p class="text-base-content/50 italic text-sm">No messages yet.</p>
-          ) : (
-            conversations.map((conv) => {
-              const unread = !!me && conv.$id !== id && isConversationUnread(conv, me.id);
-              return (
-                <a
-                  key={conv.$id}
-                  href={`/inbox/${conv.$id}`}
-                  class={`block p-4 rounded-xl border transition-colors ${
-                    conv.$id === id
-                      ? "bg-primary text-primary-content border-primary"
-                      : "bg-base-100 border-base-300 hover:bg-base-200"
-                  }`}
-                >
-                  <div class="flex justify-between items-start mb-1">
-                    <span class={`font-bold truncate ${unread ? "text-primary" : ""}`}>
-                      {conv.otherUser?.name || "Neighbor"}
-                    </span>
-                    {unread && <span class="badge badge-primary badge-sm">new</span>}
-                  </div>
-                  {conv.listingId && conv.listingGameName && (
-                    <p
-                      class={`text-xs truncate mb-1 ${conv.$id === id ? "text-primary-content/70" : "text-base-content/50"}`}
-                    >
-                      {conv.listingGameName}
-                    </p>
-                  )}
-                  <p
-                    class={`text-sm truncate ${conv.$id === id ? "text-primary-content/80" : "text-base-content/60"}`}
-                  >
-                    {conv.lastMessageText || "No messages yet"}
-                  </p>
-                  {conv.lastMessageAt && (
-                    <span
-                      class={`text-[10px] mt-2 block ${conv.$id === id ? "text-primary-content/60" : "text-base-content/40"}`}
-                    >
-                      {new Date(conv.lastMessageAt).toLocaleDateString()}
-                    </span>
-                  )}
-                </a>
-              );
-            })
+    <Page>
+      <div class="grid items-start gap-7 md:grid-cols-[minmax(270px,1fr)_minmax(0,1.6fr)] lg:grid-cols-[minmax(340px,1fr)_minmax(0,2fr)]">
+        {/* Scrolls by itself, so a long list never pushes the open conversation out of reach. */}
+        <nav
+          aria-label="Conversations"
+          class="sticky top-24 -m-1 max-h-[calc(100dvh-7rem)] overflow-y-auto p-1"
+        >
+          {list}
+        </nav>
+        <div class="min-w-0">
+          {conversation ?? (
+            <NothingOpen waiting={threads.filter((item) => isMyTurn(item, meId)).length} />
           )}
         </div>
       </div>
+    </Page>
+  );
+}
 
-      {/* Main Content */}
-      <div
-        class={`flex-1 flex flex-col bg-base-100 rounded-2xl border border-base-300 overflow-hidden ${!id ? "hidden md:flex items-center justify-center italic text-base-content/40" : "flex"}`}
-      >
-        {!id ? (
-          <p>Select a conversation to start chatting</p>
-        ) : thread.isPending ? (
-          <div class="p-8 text-center">Loading conversation...</div>
-        ) : activeConversation ? (
-          <>
-            <div class="p-4 border-b border-base-300 flex items-center justify-between bg-base-200/50">
-              <div class="flex items-center gap-3">
-                <a href="/inbox" class="md:hidden btn btn-ghost btn-sm btn-circle">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    class="h-5 w-5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M15 19l-7-7 7-7"
-                    />
-                  </svg>
-                </a>
-                <div>
-                  <h2 class="font-bold">
-                    {activeConversation.conversation.otherUser?.name || "Neighbor"}
-                  </h2>
-                  {activeConversation.conversation.listingId &&
-                    activeConversation.conversation.listingGameName && (
-                      <a
-                        href={`/listings/${activeConversation.conversation.listingId}`}
-                        class="text-xs link link-primary"
-                      >
-                        {activeConversation.conversation.listingGameName}
-                      </a>
-                    )}
-                </div>
-              </div>
-            </div>
-
-            <div class="flex-1 overflow-y-auto p-4 flex flex-col-reverse">
-              <div class="space-y-4">
-                {activeConversation.messages.map((msg) => {
-                  const fromOther = msg.senderId !== me?.id;
-                  return (
-                    <div
-                      key={msg.$id}
-                      class={`flex items-end gap-2 ${fromOther ? "justify-start" : "justify-start flex-row-reverse"}`}
-                    >
-                      <MessageAvatar
-                        name={msg.sender?.name ?? null}
-                        avatarUrl={msg.sender?.avatarUrl ?? null}
-                        title={fromOther ? (msg.sender?.name ?? "Neighbor") : "Me"}
-                      />
-                      <div
-                        class={`max-w-[75%] p-3 rounded-2xl text-sm border whitespace-pre-wrap ${
-                          fromOther
-                            ? "bg-base-100 text-base-content border-base-300 rounded-bl-none"
-                            : "bg-primary text-primary-content border-primary rounded-br-none"
-                        }`}
-                      >
-                        {msg.text}
-                        <div
-                          class={`text-[10px] mt-1 ${fromOther ? "text-base-content/40" : "text-primary-content/60"}`}
-                        >
-                          {new Date(msg.$createdAt).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <form
-              onSubmit={handleReply}
-              class="p-4 border-t border-base-300 bg-base-100 flex gap-2"
-            >
-              <input
-                type="text"
-                class="input input-bordered flex-1"
-                placeholder="Type a message..."
-                maxLength={5000}
-                value={replyText}
-                onInput={(e) => setReplyText((e.target as HTMLInputElement).value)}
-                disabled={sending}
-              />
-              <button type="submit" class="btn btn-primary" disabled={sending || !replyText.trim()}>
-                {sending ? <span class="loading loading-spinner loading-xs" /> : "Send"}
-              </button>
-            </form>
-          </>
-        ) : (
-          <div class="p-8 text-center text-error">{error || "Failed to load conversation"}</div>
-        )}
-      </div>
+function Page({ children }: { children: ComponentChildren }) {
+  return (
+    <div class={PAGE}>
+      <h1 class="font-display mt-0 mb-[18px] text-4xl leading-[1.05] font-extrabold md:mb-6 md:text-[44px]">
+        Messages
+      </h1>
+      {children}
     </div>
   );
 }
 
-function MessageAvatar({
-  name,
-  avatarUrl,
-  title,
-}: {
-  name: string | null;
-  avatarUrl: string | null;
-  title: string;
-}) {
-  const initial = (name ?? "N").slice(0, 1).toUpperCase();
+type ConversationProps = { thread: InboxThread; meId: string };
+
+function Conversation({ thread, meId }: ConversationProps) {
+  return thread.listingId ? (
+    <ListedConversation thread={thread} listingId={thread.listingId} meId={meId} />
+  ) : (
+    <div class="flex flex-col gap-4">
+      {thread.listingGameName ? (
+        <ConversationListing thread={thread} listing={null} meId={meId} onRetry={() => {}} />
+      ) : null}
+      <Thread
+        conversation={thread}
+        listing={null}
+        meId={meId}
+        headingLevel={thread.listingGameName ? 3 : 2}
+      />
+    </div>
+  );
+}
+
+/** Follows the listing itself, like the listing page, so both show the same offer and controls. */
+function ListedConversation({
+  thread,
+  listingId,
+  meId,
+}: ConversationProps & { listingId: string }) {
+  const query = useListing(listingId);
+  if (query.isPending) {
+    return (
+      <p role="status" class="m-0 text-ink-muted">
+        Loading conversation…
+      </p>
+    );
+  }
+  return (
+    <div class="flex flex-col gap-4">
+      <ConversationListing
+        thread={thread}
+        listing={query.data}
+        meId={meId}
+        onRetry={() => void query.refetch()}
+      />
+      <Thread conversation={thread} listing={query.data} meId={meId} headingLevel={3} />
+    </div>
+  );
+}
+
+/** Names the phone's conversation screen, and takes focus because the list is gone. */
+function PersonHeading({ thread }: { thread: InboxThread }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  const name = thread.otherUser?.name?.trim() || "A neighbor";
+  useEffect(() => ref.current?.focus({ preventScroll: true }), []);
+  return (
+    <div class="mb-4 flex items-center gap-3">
+      <Avatar id={thread.otherUserId} name={name} imageUrl={thread.otherUser?.avatarUrl} />
+      <h1
+        ref={ref}
+        tabIndex={-1}
+        class="font-display m-0 min-w-0 text-[28px] font-extrabold break-words outline-none"
+      >
+        {firstName(thread.otherUser?.name) ?? name}
+      </h1>
+    </div>
+  );
+}
+
+/** Nothing opens by itself, because opening a conversation marks it read. */
+function NothingOpen({ waiting }: { waiting: number }) {
+  return (
+    <div class="rounded-2xl border-2 border-dashed border-ink px-7 py-14 text-center">
+      <p class="font-display m-0 text-2xl font-extrabold">Pick a conversation</p>
+      {waiting > 0 ? (
+        <p class="mt-2 mb-0 text-ink-muted">
+          {waiting === 1 ? "1 offer is" : `${waiting} offers are`} waiting for your answer.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+type NoticeProps = { title: string; text: string; alert?: boolean; children: ComponentChildren };
+
+function Notice({ title, text, alert = false, children }: NoticeProps) {
   return (
     <div
-      title={title}
-      class="w-8 h-8 shrink-0 rounded-full overflow-hidden border border-base-300 bg-base-200 grid place-items-center"
+      role={alert ? "alert" : undefined}
+      class={cx(CARD, "mx-auto max-w-lg px-7! py-9! text-center")}
     >
-      {avatarUrl ? (
-        <img
-          alt={name ?? "User"}
-          src={avatarUrl}
-          referrerpolicy="no-referrer"
-          class="w-full h-full object-cover"
-        />
-      ) : (
-        <span class="text-xs font-semibold text-base-content/70">{initial}</span>
-      )}
+      <h2 class="font-display m-0 text-[26px] leading-[1.15] font-extrabold">{title}</h2>
+      <p class="mt-2.5 mb-[22px] text-ink-muted">{text}</p>
+      <div class="flex flex-wrap justify-center gap-3">{children}</div>
+    </div>
+  );
+}
+
+function ListSkeleton() {
+  const block = "h-[98px] rounded-xl bg-line motion-safe:animate-pulse";
+  return (
+    <div class="max-w-[400px]">
+      <p role="status" class="sr-only">
+        Loading your messages
+      </p>
+      <div aria-hidden="true" class="flex flex-col gap-2.5">
+        <div class={block} />
+        <div class={block} />
+        <div class={block} />
+      </div>
     </div>
   );
 }

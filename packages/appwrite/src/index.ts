@@ -8,6 +8,7 @@ export type {
   GtcUser,
   HeroListing,
   ListingDetail,
+  InboxThread,
   ListingThread,
   ThreadMessage,
   UserProfile,
