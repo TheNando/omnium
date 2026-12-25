@@ -1,14 +1,17 @@
+import type { ComponentChildren } from "preact";
 import { Button } from "../../components/ui";
 
 export const PAGE = "mx-auto max-w-[1280px] px-4 pt-7 pb-24 sm:px-6 lg:px-8";
 export const COLUMNS =
   "grid items-start gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1fr)_minmax(340px,440px)] lg:grid-rows-[auto_1fr]";
 
-/** Link back to Browse. */
-export function BackLink() {
+type BackLinkProps = { href?: string; children?: ComponentChildren };
+
+/** Link back, to Browse by default. */
+export function BackLink({ href = "/browse", children = "All listings" }: BackLinkProps) {
   return (
     <a
-      href="/browse"
+      href={href}
       class="mb-3 inline-flex min-h-11 items-center gap-2 text-[15px] font-bold underline decoration-2 underline-offset-4"
     >
       <svg
@@ -21,7 +24,7 @@ export function BackLink() {
       >
         <path d="M19 12H5M11 6l-6 6 6 6" />
       </svg>
-      All listings
+      {children}
     </a>
   );
 }

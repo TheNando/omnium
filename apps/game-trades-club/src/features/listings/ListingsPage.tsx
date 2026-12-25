@@ -1,12 +1,15 @@
 import { type GtcUser, type ListingDetail } from "@omnium/appwrite";
 import { useListing, useMe } from "@omnium/query";
-import { useState } from "preact/hooks";
+import { useLocation } from "preact-iso";
+import { useRef, useState } from "preact/hooks";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import { AboutGame } from "./AboutGame";
 import { ListingEditForm } from "./ListingEditForm";
 import { ListingGallery } from "./ListingGallery";
 import { BackLink, COLUMNS, ListingProblem, ListingSkeleton, PAGE } from "./ListingStates";
 import { ListingSummary } from "./ListingSummary";
+import { OffersSection, ThreadScreen } from "./OffersSection";
 
 /** Renders a listing and its seller, images, and messaging actions. */
 export function ListingsPage({ id }: { id?: string }) {
@@ -33,10 +36,28 @@ function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | nu
   const [isEditing, setIsEditing] = useState(false);
   const sellerLabel = listing.seller?.name ?? "A neighbor";
   const isOwner = me !== null && me.id === listing.userId;
+  const wide = useMediaQuery("(min-width: 768px)");
+  // In the address, so the phone's back button returns to the list.
+  const threadId = useLocation().query?.["thread"] ?? null;
+  const lastThreadId = useRef<string | null>(null);
+  if (threadId) lastThreadId.current = threadId;
+
+  if (isOwner && !wide && threadId) {
+    return <ThreadScreen listing={listing} meId={me.id} threadId={threadId} />;
+  }
 
   return (
     <div class={PAGE}>
       <BackLink />
+      {isOwner ? (
+        <OffersSection
+          key={wide ? "tabs" : "list"}
+          listing={listing}
+          meId={me.id}
+          wide={wide}
+          threadId={lastThreadId.current}
+        />
+      ) : null}
       {/* DOM order is the mobile order: pictures, summary, then the details. */}
       <div class={COLUMNS}>
         <div class="min-w-0">

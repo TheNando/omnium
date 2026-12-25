@@ -1,14 +1,14 @@
 import type { GtcUser, ListingDetail } from "@omnium/appwrite";
 import { GtcActionError, useGtcAction, useListingThreads } from "@omnium/query";
-import { conversationOffer, currentOfferState, offerActions } from "@omnium/schemas";
+import { conversationOffer, currentOfferState } from "@omnium/schemas";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { MessageForm, MessageSent } from "../../components/MessageForm";
-import { Button, hintClass } from "../../components/ui";
-import { dollarsToCents, formatPrice } from "../../lib/format";
+import { Button, CARD, Strip, hintClass } from "../../components/ui";
+import { dollarsToCents, firstName, formatPrice } from "../../lib/format";
 import { signInHref } from "../../lib/signIn";
-import { CARD, ListingHeading, Strip } from "./ListingHeading";
-import { OfferCard } from "./OfferCard";
+import { Thread } from "../threads/Thread";
+import { ListingHeading } from "./ListingHeading";
 import { OfferForm } from "./OfferForm";
 
 type Props = { listing: ListingDetail; me: GtcUser | null };
@@ -16,7 +16,7 @@ type Props = { listing: ListingDetail; me: GtcUser | null };
 /** What the card shows below the price. `sent` lasts until the offer itself arrives. */
 type Mode = "start" | "buy" | "offer" | "ask" | "sent";
 
-/** Price and ways to get the game, for everyone but the seller, plus the buyer's own offer. */
+/** Price and ways to get the game, for everyone but the seller, plus the buyer's own conversation. */
 export function BuyCard({ listing, me }: Props) {
   const threads = useListingThreads(listing.$id);
   const send = useGtcAction();
@@ -26,20 +26,13 @@ export function BuyCard({ listing, me }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const lastMode = useRef<Mode>("start");
 
-  const now = new Date();
   const thread = me ? (threads.data?.find((item) => item.senderId === me.id) ?? null) : null;
   const offer = thread && conversationOffer(thread);
-  const state = offer && currentOfferState(offer, listing.status, now);
+  const state = offer && currentOfferState(offer, listing.status, new Date());
   const free = listing.price === 0;
   const open = listing.status === "open";
-  // A live request for a free game has no other amount to change to.
-  const canChange =
-    me !== null &&
-    thread !== null &&
-    offerActions({ conversation: thread, listing, userId: me.id, now }).includes("change") &&
-    !(free && state === "live");
   const sellerLabel = listing.seller?.name ?? "the seller";
-  const sellerName = listing.seller?.name?.trim().split(/\s+/)[0] || null;
+  const sellerName = firstName(listing.seller?.name);
   const formOpen = mode === "buy" || mode === "offer";
 
   // The form and its buttons replace each other, so put focus back where the person was.
@@ -55,24 +48,13 @@ export function BuyCard({ listing, me }: Props) {
   const openForm = (next: "buy" | "offer" | "ask") => {
     send.reset();
     setAskedId(null);
-    // Start from the current amount, unless the price has since dropped below it.
-    const usable = offer && offer.amount <= listing.price && offer.amount % 100 === 0;
-    setAmount(usable ? String(offer.amount / 100) : "");
+    setAmount("");
     setMode(next);
   };
 
   const sendOffer = (cents: number, text: string) => {
-    const note = text || null;
     send.mutate(
-      thread && offer
-        ? {
-            action: "changeOffer",
-            conversationId: thread.$id,
-            version: offer.version,
-            amount: cents,
-            note,
-          }
-        : { action: "makeOffer", listingId: listing.$id, amount: cents, note },
+      { action: "makeOffer", listingId: listing.$id, amount: cents, note: text || null },
       { onSuccess: () => setMode("sent") },
     );
   };
@@ -106,18 +88,18 @@ export function BuyCard({ listing, me }: Props) {
   const interrupted = formOpen && !open && !send.isPending;
 
   let body: ComponentChildren;
-  if (interrupted) {
+  if (offer) {
+    // The thread below has the buttons.
+    body = null;
+  } else if (interrupted) {
     const cents = mode === "buy" ? listing.price : dollarsToCents(amount);
     const what = free
       ? "Your request"
       : cents === null
         ? "Your offer"
-        : offer
-          ? `Your change to ${formatPrice(cents)}`
-          : `Your ${formatPrice(cents)} offer`;
-    const why = offer
-      ? "The listing changed"
-      : listing.status === "pending"
+        : `Your ${formatPrice(cents)} offer`;
+    const why =
+      listing.status === "pending"
         ? `${sellerName ?? "The seller"} accepted another one`
         : "The game was traded";
     body = (
@@ -126,7 +108,7 @@ export function BuyCard({ listing, me }: Props) {
           {what} didn't go through. {why} while you were writing.
         </p>
         <div class="mt-[18px] flex flex-col gap-3.5">
-          {!offer && listing.status === "pending" ? askButton("secondary") : null}
+          {!thread && listing.status === "pending" ? askButton("secondary") : null}
           <Button href="/browse" size="lg" shadow="flame" class="w-full">
             Browse other games
           </Button>
@@ -139,7 +121,6 @@ export function BuyCard({ listing, me }: Props) {
         kind={mode === "buy" ? "buy" : "offer"}
         listedPrice={listing.price}
         sellerName={sellerName}
-        current={offer && state ? { offer, state } : null}
         amount={amount}
         onAmount={setAmount}
         sending={send.isPending}
@@ -169,9 +150,6 @@ export function BuyCard({ listing, me }: Props) {
         />
       </div>
     );
-  } else if (offer) {
-    // The offer card below has the buttons.
-    body = null;
   } else if (mode === "sent") {
     body = (
       <p role="status" class="mt-5 mb-0 text-base font-bold">
@@ -184,7 +162,6 @@ export function BuyCard({ listing, me }: Props) {
         <Button href="/browse" size="lg" shadow="flame" class="w-full">
           Browse other games
         </Button>
-        {thread && !askedId ? <MessageLink conversationId={thread.$id} /> : null}
       </div>
     );
   } else if (!me) {
@@ -218,8 +195,8 @@ export function BuyCard({ listing, me }: Props) {
   } else if (!open) {
     body = (
       <div class="mt-5">
-        {askButton("secondary")}
-        <p class={`${hintClass} mt-3.5 mb-0`}>
+        {thread ? null : askButton("secondary")}
+        <p class={`${hintClass} ${thread ? "m-0" : "mt-3.5 mb-0"}`}>
           New offers are paused. If the deal falls through, you can make one.
         </p>
       </div>
@@ -248,7 +225,8 @@ export function BuyCard({ listing, me }: Props) {
             Make an offer
           </Button>
         )}
-        {askButton("link")}
+        {/* Someone who already asked has the message box below. */}
+        {thread ? null : askButton("link")}
         <p class={`${hintClass} mt-3.5 mb-0`}>
           {free
             ? "The seller picks who gets it. You meet at a pickup shop."
@@ -258,7 +236,7 @@ export function BuyCard({ listing, me }: Props) {
     );
   }
 
-  // The offer card already says it when the listing's status is about this buyer's own offer.
+  // The thread already says it when the listing's status is about this buyer's own offer.
   const saidBelow =
     state === "held" || state === "accepted" || state === "traded" || state === "closed";
   return (
@@ -273,31 +251,9 @@ export function BuyCard({ listing, me }: Props) {
         {body}
         {askedId ? <MessageSent conversationId={askedId} /> : null}
       </section>
-      {thread && offer && state ? (
-        <OfferCard
-          listing={listing}
-          thread={thread}
-          offer={offer}
-          state={state}
-          sellerName={sellerName}
-          canChange={canChange}
-          isChanging={formOpen}
-          onChange={() => openForm("offer")}
-        />
+      {thread && me ? (
+        <Thread key={thread.$id} conversation={thread} listing={listing} meId={me.id} />
       ) : null}
     </div>
-  );
-}
-
-function MessageLink({ conversationId }: { conversationId: string }) {
-  return (
-    <p class="mt-1.5 mb-0 text-center">
-      <a
-        href={`/inbox/${conversationId}`}
-        class="inline-flex min-h-11 items-center text-[15px] font-bold underline decoration-2 underline-offset-4"
-      >
-        Open the conversation
-      </a>
-    </p>
   );
 }

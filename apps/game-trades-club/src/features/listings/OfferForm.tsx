@@ -1,15 +1,14 @@
 import { useEffect, useId, useRef, useState } from "preact/hooks";
-import { MAX_MESSAGE_LENGTH, type Offer, type OfferState } from "@omnium/schemas";
+import { MAX_MESSAGE_LENGTH } from "@omnium/schemas";
+import { AmountField, offerCents } from "../../components/AmountField";
 import { Button, errorClass, fieldClass, hintClass, labelClass } from "../../components/ui";
-import { dollarsToCents, formatPrice } from "../../lib/format";
+import { formatPrice } from "../../lib/format";
 
 type Props = {
   /** `buy` sends the listed price; `offer` asks for an amount. */
   kind: "buy" | "offer";
   listedPrice: number;
   sellerName: string | null;
-  /** The buyer's offer so far, when this changes it. */
-  current: { offer: Offer; state: OfferState } | null;
   /** The dollar amount as typed. Kept by the parent, which still needs it if the form closes. */
   amount: string;
   onAmount: (amount: string) => void;
@@ -20,12 +19,11 @@ type Props = {
   onCancel: () => void;
 };
 
-/** Sends or changes an offer. Lives inside the buy card. */
+/** Makes an offer. Lives inside the buy card. */
 export function OfferForm({
   kind,
   listedPrice,
   sellerName,
-  current,
   amount,
   onAmount,
   sending,
@@ -43,22 +41,18 @@ export function OfferForm({
 
   useEffect(() => formRef.current?.querySelector<HTMLElement>("input, textarea")?.focus(), []);
 
-  const cents = buying ? listedPrice : dollarsToCents(amount);
-  const amountError = buying ? null : amountProblem(amount, cents, listedPrice);
-  // The form opens on the current amount, so that isn't a mistake, just nothing to send yet.
-  const unchanged = current?.state === "live" && cents === current.offer.amount;
-  const ready = cents !== null && !amountError && !unchanged;
+  const cents = buying ? listedPrice : offerCents(amount, listedPrice);
 
   const handleSubmit = (event: Event) => {
     event.preventDefault();
-    if (ready && !sending) onSend(cents, note.trim());
+    if (cents !== null && !sending) onSend(cents, note.trim());
   };
 
   const label = buying
     ? `Send to ${seller}`
-    : !ready
+    : cents === null
       ? "Send offer"
-      : `${current ? "Change to" : "Offer"} ${formatPrice(cents)}`;
+      : `Offer ${formatPrice(cents)}`;
 
   return (
     <form ref={formRef} class="mt-5" onSubmit={handleSubmit}>
@@ -74,33 +68,14 @@ export function OfferForm({
           </p>
         </div>
       ) : (
-        <>
-          <label class={labelClass} for={`${id}-amount`}>
-            Your offer
-          </label>
-          <div class="flex">
-            <span
-              aria-hidden="true"
-              class="grid size-12 shrink-0 place-items-center rounded-l-[10px] border-2 border-r-0 border-ink bg-line font-bold"
-            >
-              $
-            </span>
-            <input
-              id={`${id}-amount`}
-              class={`${fieldClass} h-12 rounded-l-none text-xl font-bold`}
-              inputMode="numeric"
-              autocomplete="off"
-              value={amount}
-              readOnly={sending}
-              aria-invalid={amountError !== null}
-              aria-describedby={`${id}-hint`}
-              onInput={(event) => onAmount(event.currentTarget.value)}
-            />
-          </div>
-          <p id={`${id}-hint`} class={`${amountError ? errorClass : hintClass} mt-2 mb-0`}>
-            {amountError ?? `Any whole dollar amount up to ${price}.`}
-          </p>
-        </>
+        <AmountField
+          label="Your offer"
+          value={amount}
+          onValue={onAmount}
+          listedPrice={listedPrice}
+          hint={`Any whole dollar amount up to ${price}.`}
+          readOnly={sending}
+        />
       )}
 
       <label class={`${labelClass} mt-4`} for={`${id}-note`}>
@@ -140,19 +115,11 @@ export function OfferForm({
           size="lg"
           shadow="flame"
           class="flex-auto"
-          disabled={!ready || sending}
+          disabled={cents === null || sending}
         >
           {sending ? "Sending…" : label}
         </Button>
       </div>
     </form>
   );
-}
-
-/** What's wrong with the typed amount, or null when it's fine or still empty. */
-function amountProblem(typed: string, cents: number | null, listedPrice: number): string | null {
-  if (!typed.trim()) return null;
-  if (cents === null) return "Offer a whole dollar amount.";
-  if (cents <= listedPrice) return null;
-  return `Offer ${formatPrice(listedPrice)} or less. That's the listed price.`;
 }

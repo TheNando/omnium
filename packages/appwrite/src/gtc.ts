@@ -31,6 +31,7 @@ import {
   listingSchema,
   messageSchema,
   metaSchema,
+  offerMessageId,
   profileSchema,
   rankGameSearch,
   shopSchema,
@@ -507,14 +508,35 @@ async function queryConversations(userId: string, query: string): Promise<Conver
 export const listConversations = (userId: string): Promise<ConversationItem[]> =>
   queryConversations(userId, Query.contains("participantIds", [userId]));
 
+export type ListingThread = ConversationItem & {
+  /** The amount a live offer replaced; null when it is the first one, or no longer live. */
+  offerPreviousAmount: number | null;
+};
+
 /**
  * The caller's threads on a listing: a buyer gets at most their own, the seller one per buyer.
  * Row permissions do the filtering.
  */
-export const listListingThreads = (
+export async function listListingThreads(
   listingId: string,
   userId: string,
-): Promise<ConversationItem[]> => queryConversations(userId, Query.equal("listingId", [listingId]));
+): Promise<ListingThread[]> {
+  const threads = await queryConversations(userId, Query.equal("listingId", [listingId]));
+  // The previous amount is only on the message that made the offer, whose id is known.
+  const offerIds = threads.flatMap((thread) =>
+    thread.offerState === "live" && thread.offerVersion != null
+      ? [offerMessageId(thread.$id, thread.offerVersion)]
+      : [],
+  );
+  const entries = offerIds.length
+    ? await listAllRows(GTC_TABLES.messages, [Query.equal("$id", offerIds)], messageSchema)
+    : [];
+  const previous = new Map(entries.map((m) => [m.conversationId, m.offerPreviousAmount ?? null]));
+  return threads.map((thread) => ({
+    ...thread,
+    offerPreviousAmount: previous.get(thread.$id) ?? null,
+  }));
+}
 
 export type ThreadMessage = Message & { sender: Profile | null };
 export type ConversationThread = { conversation: ConversationItem; messages: ThreadMessage[] };
