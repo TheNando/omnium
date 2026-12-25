@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dealKindSchema, messageKindSchema, offerStateSchema } from "./offers.ts";
 
 /** Appwrite ids shared by the client, the Functions and appwrite.config.json. */
 export const GTC_DATABASE_ID = "gtc";
@@ -11,6 +12,7 @@ export const GTC_TABLES = {
   shops: "shops",
   listings: "listings",
   listingImages: "listingImages",
+  listingDeals: "listingDeals",
   conversations: "conversations",
   messages: "messages",
   meta: "meta",
@@ -404,6 +406,14 @@ export const conversationSchema = z.object({
   lastSenderId: nStr,
   senderLastReadAt: z.string(),
   recipientLastReadAt: z.string(),
+  // The conversation's one offer as it stands now. Missing on rows written before offers; read it
+  // with `conversationOffer`. Amounts are cents.
+  offerAmount: nInt.optional(),
+  offerListedPrice: nInt.optional(),
+  offerBy: nStr.optional(),
+  offerState: offerStateSchema.nullish(),
+  offerVersion: nInt.optional(),
+  offerExpiresAt: nStr.optional(),
 });
 export type Conversation = z.infer<typeof conversationSchema>;
 
@@ -411,9 +421,35 @@ export const messageSchema = z.object({
   ...rowBase,
   conversationId: z.string(),
   senderId: z.string(),
+  /** Always readable on its own, e.g. "Offered $12", for clients that only know plain messages. */
   text: z.string(),
+  kind: messageKindSchema.nullish().transform((kind) => kind ?? "text"),
+  offerVersion: nInt.optional(),
+  offerAmount: nInt.optional(),
+  /** The amount this entry replaced, so a change can be shown without loading older messages. */
+  offerPreviousAmount: nInt.optional(),
+  /** The optional message sent along with an offer or answer. */
+  note: nStr.optional(),
 });
 export type Message = z.infer<typeof messageSchema>;
+
+/**
+ * The one deal on a listing. The row id is the listing id, so a second accept can't save. Only the
+ * two people in the deal can read it.
+ */
+export const listingDealSchema = z.object({
+  ...rowBase,
+  kind: dealKindSchema,
+  sellerId: z.string(),
+  /** These four are set when `kind` is `offer`. */
+  buyerId: nStr,
+  conversationId: nStr,
+  offerVersion: nInt,
+  amount: nInt,
+  /** Null while the listing is Pending. */
+  completedAt: nStr,
+});
+export type ListingDeal = z.infer<typeof listingDealSchema>;
 
 export const filterOptionsSchema = z.object({
   categories: z.array(z.object({ id: z.number(), name: z.string() })),

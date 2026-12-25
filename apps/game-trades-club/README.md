@@ -83,8 +83,9 @@ APPWRITE_ENDPOINT=… APPWRITE_PROJECT_ID=… APPWRITE_API_KEY=… \
 
 All resources are defined in the root `appwrite.config.json` and deployed with `appwrite push`. The file is shared with other apps in the monorepo (for example the `rooms` database and the `rooms` and `rooms-cleanup` functions), so only push the resources named below.
 
-- **Database** `gtc` with tables `profiles`, `games`, `taxonomy`, `shops`, `listings`, `listingImages`, `conversations`, `messages`, `meta`, `rankImports`, `bggAccounts`.
+- **Database** `gtc` with tables `profiles`, `games`, `taxonomy`, `shops`, `listings`, `listingImages`, `listingDeals`, `conversations`, `messages`, `meta`, `rankImports`, `bggAccounts`.
   - `bggAccounts` holds a member's linked BoardGameGeek username and the collection and For Trade counts from its last sync (row id = user id). Row security is on and the table has no permissions: the `gtc` function writes each row with `read("user:<id>")`, so only that member can read it.
+  - `listingDeals` holds the one deal on a listing (row id = listing id, so a second accept can't save), or a marker that the game was traded elsewhere or the listing was deleted. Row security is on and the table has no permissions, so the buyer and price are not public. The offer rules live in `packages/schemas/src/offers.ts`.
   - `rankImports` tracks ranks CSV imports (one row per uploaded file, status `pending` → `running` → `succeeded`/`failed`, counts and error). Readable by `team:admins`; only the `gtc-game-ranks` function writes it.
   - `meta` is a key-value table; it currently holds a single row with the cached filter options (categories and mechanics present in listings) as JSON in its `data` column.
 - **Buckets**:
@@ -120,13 +121,34 @@ Function tests live in `functions/gtc/tests` and `functions/gtc-game-ranks/tests
 
 ### Deploy
 
-Appwrite deploys the Site and each Function from their gitignored `dist/` directories as-is, so build before pushing. Functions are bundled into a single `main.mjs` with `vp pack`; the Site's `buildCommand` is a no-op (`echo prebuilt by vp build`).
+Deploy the backend before the Site: the app and the functions expect the tables, buckets and scopes in `appwrite.config.json` to exist. Run everything from the repo root, and in this order:
 
 ```bash
-# from the repo root
 vp run -r build                    # builds app dist/ and function dist/ bundles
 
-appwrite push site --site-id game-trades-club --activate --force
+vpx tools/appwrite/check-push.ts   # read-only; stop if it says "Do not push"
+appwrite push tables
+appwrite push buckets
+appwrite push teams                # first deploy only
+
 appwrite push function --function-id gtc --activate --force
 appwrite push function --function-id gtc-game-ranks --activate --force
+appwrite push site --site-id game-trades-club --activate --force
 ```
+
+On a new project, finish with the manual steps above: add admins to the `admins` team, set the function variables, then load the game catalog at `/admin/ranks`.
+
+> **`appwrite push tables` can delete data.** It makes the server match the config, so it deletes any table that the config leaves out, rows included. Changing an existing column can drop that column's data too. This once wiped every GTC table.
+>
+> - Always push from the full root `appwrite.config.json`. Never pass a trimmed copy with `--config-file`; there is no flag to push a single table.
+> - Run `check-push.ts` first. It lists what a push would add, and fails if anything on the server is missing from the config or different.
+> - Leave out `--force` for tables, and read what the CLI asks before you agree.
+> - Pull the latest `main` first, so the config has everyone's tables.
+
+Appwrite deploys the Site and each Function from their gitignored `dist/` directories as-is, which is why the build comes first. Functions are bundled into a single `main.mjs` with `vp pack`; the Site's `buildCommand` is a no-op (`echo prebuilt by vp build`).
+
+Self-hosted servers:
+
+- `_APP_STORAGE_LIMIT` caps bucket sizes (30,000,000 bytes by default). `appwrite push buckets` fails if a bucket's `maximumFileSize` is higher, so raise the limit on the server first.
+- Set `GTC_API_ENDPOINT` on `gtc` and `gtc-game-ranks` to an address their containers can reach.
+- The Site is served at a `*.sites.localhost` hostname until you add a domain rule for it.
