@@ -20,6 +20,7 @@ import type { FetchGameInfo } from "./bgg/syncGameInfo.ts";
 import { syncGameInfoIfMissing } from "./bgg/syncGameInfo.ts";
 import {
   LAST_MESSAGE_PREVIEW_LENGTH,
+  NEVER_READ,
   done,
   fail,
   loadOwnConversation,
@@ -427,7 +428,7 @@ async function startConversation(
         lastMessageAt: null,
         lastSenderId: null,
         senderLastReadAt: now,
-        recipientLastReadAt: now,
+        recipientLastReadAt: NEVER_READ,
       };
     }
     return {

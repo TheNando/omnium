@@ -255,6 +255,16 @@ describe.each(Object.entries(STATES))("when bob's thread is: %s", (_, { reach, a
 // ---------------------------------------------------------------- what each action saves
 
 describe("makeOffer", () => {
+  test("a new thread is unread for the seller even within one millisecond", async () => {
+    deps.now = () => new Date(clock);
+    await makes();
+    expect(isConversationUnread(threadOf(BUYER), SELLER)).toBe(true);
+    expect(isConversationUnread(threadOf(BUYER), BUYER)).toBe(false);
+
+    await ok({ action: "markRead", conversationId: threadOf(BUYER).$id }, SELLER);
+    expect(isConversationUnread(threadOf(BUYER), SELLER)).toBe(false);
+  });
+
   test("starts a thread with the offer in it, readable only by the two people", async () => {
     const result = await run(
       { action: "makeOffer", listingId, amount: 1200, note: " Can pick up today " },

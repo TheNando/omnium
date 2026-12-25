@@ -41,6 +41,12 @@ export const readTimeKey = (conversation: Conversation, userId: string) =>
   conversation.senderId === userId ? "senderLastReadAt" : "recipientLastReadAt";
 
 /**
+ * The recipient's read time on a new conversation. Using the current time would hide the first
+ * message, because it is usually saved with that same millisecond and only later ones are unread.
+ */
+export const NEVER_READ = new Date(0).toISOString();
+
+/**
  * Who a notice written for the seller by the app comes from. It doesn't count as the seller reading
  * the thread, so when they still have something unread there, it names no sender and stays unread
  * for both sides.

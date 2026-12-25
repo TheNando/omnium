@@ -23,6 +23,7 @@ import {
 } from "@omnium/schemas";
 import {
   LAST_MESSAGE_PREVIEW_LENGTH,
+  NEVER_READ,
   automaticSender,
   done,
   fail,
@@ -415,7 +416,7 @@ export async function makeOffer(
       lastMessageAt: null,
       lastSenderId: null,
       senderLastReadAt: time,
-      recipientLastReadAt: time,
+      recipientLastReadAt: NEVER_READ,
     };
     const conversation = loaded?.conversation ?? {
       $id: id,
