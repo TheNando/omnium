@@ -971,6 +971,66 @@
       ]
     },
     {
+      "$id": "listingDeals",
+      "databaseId": "gtc",
+      "name": "listingDeals",
+      "enabled": true,
+      "rowSecurity": true,
+      "$permissions": [],
+      "columns": [
+        {
+          "key": "kind",
+          "type": "string",
+          "format": "enum",
+          "elements": ["offer", "elsewhere", "deleted"],
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "sellerId",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false
+        },
+        {
+          "key": "buyerId",
+          "type": "varchar",
+          "size": 64,
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "conversationId",
+          "type": "varchar",
+          "size": 64,
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "offerVersion",
+          "type": "integer",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "amount",
+          "type": "integer",
+          "required": false,
+          "array": false,
+          "min": 0,
+          "max": 10000000
+        },
+        {
+          "key": "completedAt",
+          "type": "datetime",
+          "required": false,
+          "array": false
+        }
+      ],
+      "indexes": []
+    },
+    {
       "$id": "conversations",
       "databaseId": "gtc",
       "name": "conversations",
@@ -1051,6 +1111,59 @@
           "type": "datetime",
           "required": true,
           "array": false
+        },
+        {
+          "key": "offerAmount",
+          "type": "integer",
+          "required": false,
+          "array": false,
+          "min": 0,
+          "max": 10000000
+        },
+        {
+          "key": "offerListedPrice",
+          "type": "integer",
+          "required": false,
+          "array": false,
+          "min": 0,
+          "max": 10000000
+        },
+        {
+          "key": "offerBy",
+          "type": "varchar",
+          "size": 64,
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "offerState",
+          "type": "string",
+          "format": "enum",
+          "elements": [
+            "live",
+            "held",
+            "accepted",
+            "rejected",
+            "withdrawn",
+            "expired",
+            "cancelled",
+            "closed",
+            "traded"
+          ],
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "offerVersion",
+          "type": "integer",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "offerExpiresAt",
+          "type": "datetime",
+          "required": false,
+          "array": false
         }
       ],
       "indexes": [
@@ -1112,6 +1225,57 @@
           "key": "text",
           "type": "text",
           "required": true,
+          "array": false
+        },
+        {
+          "key": "kind",
+          "type": "string",
+          "format": "enum",
+          "elements": [
+            "text",
+            "offer",
+            "change",
+            "counter",
+            "accept",
+            "reject",
+            "withdraw",
+            "expire",
+            "hold",
+            "release",
+            "cancel",
+            "close",
+            "trade",
+            "price"
+          ],
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "offerVersion",
+          "type": "integer",
+          "required": false,
+          "array": false
+        },
+        {
+          "key": "offerAmount",
+          "type": "integer",
+          "required": false,
+          "array": false,
+          "min": 0,
+          "max": 10000000
+        },
+        {
+          "key": "offerPreviousAmount",
+          "type": "integer",
+          "required": false,
+          "array": false,
+          "min": 0,
+          "max": 10000000
+        },
+        {
+          "key": "note",
+          "type": "text",
+          "required": false,
           "array": false
         }
       ],
