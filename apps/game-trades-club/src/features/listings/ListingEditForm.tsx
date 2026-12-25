@@ -1,7 +1,7 @@
 import { type ListingDetail } from "@omnium/appwrite";
 import { useGtcAction } from "@omnium/query";
 import { CONDITION_OPTIONS, type ListingCondition } from "@omnium/schemas";
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { dollarsToCents, errorMessage } from "../../lib/format";
 
 type ListingEditFormProps = {
@@ -13,7 +13,13 @@ type ListingEditFormProps = {
 export function ListingEditForm({ listing, onCancel, onSaved }: ListingEditFormProps) {
   const [description, setDescription] = useState(listing.description ?? "");
   const [condition, setCondition] = useState<ListingCondition>(listing.condition);
-  const [price, setPrice] = useState(String(Math.round(listing.price / 100)));
+  const listedPrice = String(Math.round(listing.price / 100));
+  const [price, setPrice] = useState(listedPrice);
+  // The buyer agreed to these, so they stay as they are until the deal is done or cancelled.
+  const locked = listing.status === "pending";
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // The button that opens this is in the bar at the top of the page.
+  useEffect(() => headingRef.current?.focus(), []);
   const action = useGtcAction();
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -23,7 +29,7 @@ export function ListingEditForm({ listing, onCancel, onSaved }: ListingEditFormP
     setFormError("");
 
     const priceCents = dollarsToCents(price);
-    if (priceCents === null) {
+    if (!locked && priceCents === null) {
       setFormError("Enter price in dollars.");
       return;
     }
@@ -33,7 +39,10 @@ export function ListingEditForm({ listing, onCancel, onSaved }: ListingEditFormP
       await action.mutateAsync({
         action: "updateListing",
         listingId: listing.$id,
-        listing: { description: description.trim(), condition, price: priceCents },
+        listing: {
+          description: description.trim(),
+          ...(locked || priceCents === null ? {} : { condition, price: priceCents }),
+        },
       });
       onSaved();
     } catch (error) {
@@ -48,7 +57,15 @@ export function ListingEditForm({ listing, onCancel, onSaved }: ListingEditFormP
       class="rounded-2xl border border-base-300 bg-base-100 p-5 flex flex-col gap-4"
       onSubmit={submit}
     >
-      <h2 class="font-display text-lg">Edit listing</h2>
+      <h2 ref={headingRef} tabIndex={-1} class="font-display scroll-mt-24 text-lg outline-none">
+        Edit listing
+      </h2>
+      {locked ? (
+        <p class="m-0 rounded-xl border-2 border-ink bg-sun px-3.5 py-2.5 text-[15px] leading-normal font-semibold">
+          The price and condition can't change while a deal is pending. You can still edit the
+          description.
+        </p>
+      ) : null}
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="flex flex-col gap-1.5">
@@ -59,7 +76,8 @@ export function ListingEditForm({ listing, onCancel, onSaved }: ListingEditFormP
             id="edit-listing-condition"
             aria-label="Condition"
             class="select select-bordered rounded-xl"
-            value={condition}
+            value={locked ? listing.condition : condition}
+            disabled={locked}
             onInput={(event) =>
               setCondition((event.currentTarget as HTMLSelectElement).value as ListingCondition)
             }
@@ -85,7 +103,8 @@ export function ListingEditForm({ listing, onCancel, onSaved }: ListingEditFormP
             min="0"
             step="1"
             required
-            value={price}
+            value={locked ? listedPrice : price}
+            disabled={locked}
             onInput={(event) => setPrice((event.currentTarget as HTMLInputElement).value)}
           />
         </div>

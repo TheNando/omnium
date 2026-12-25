@@ -9,7 +9,7 @@ import { capitalize, describeOffer, type OfferView } from "./describeOffer";
 
 export type OfferDialogKind = Extract<
   OfferAction,
-  "accept" | "counter" | "reject" | "change" | "withdraw"
+  "accept" | "counter" | "reject" | "change" | "withdraw" | "cancelDeal"
 >;
 
 type Props = {
@@ -65,6 +65,8 @@ export function OfferDialog({ kind, conversationId, view: latest, actions, onClo
       send.mutate({ action: "answerOffer", answer: kind, ...answered }, options);
     } else if (kind === "withdraw") {
       send.mutate({ action: "withdrawOffer", ...answered }, options);
+    } else if (kind === "cancelDeal") {
+      send.mutate({ action: "cancelDeal", ...answered }, options);
     } else if (cents === null || unchanged) {
       return;
     } else if (kind === "counter") {
@@ -111,7 +113,10 @@ export function OfferDialog({ kind, conversationId, view: latest, actions, onClo
     return (
       <Dialog title={words.title} onClose={() => onClose(false)}>
         <p class="mt-2.5 mb-0 text-[15px] leading-normal">
-          {words.text} {state === "accepted" ? null : nothing}
+          {words.text}{" "}
+          {state === "accepted" || (kind === "cancelDeal" && state === "cancelled")
+            ? null
+            : nothing}
         </p>
         {again ? (
           <OfferAmount
@@ -216,8 +221,9 @@ export function OfferDialog({ kind, conversationId, view: latest, actions, onClo
           </Button>
           <Button
             type="submit"
+            variant={kind === "cancelDeal" ? "danger" : "primary"}
             size="lg"
-            shadow="flame"
+            shadow={kind === "cancelDeal" ? "none" : "flame"}
             disabled={busy || (needsAmount && (cents === null || unchanged))}
           >
             {busy ? "Sending…" : copy.confirm}
@@ -234,6 +240,7 @@ const NOTHING_HAPPENED: Record<OfferDialogKind, string> = {
   counter: "Your counter wasn't sent.",
   change: "Your change wasn't sent.",
   withdraw: "Nothing was withdrawn.",
+  cancelDeal: "The deal wasn't cancelled.",
 };
 
 type Copy = {
@@ -309,19 +316,29 @@ function describeAction(kind: OfferDialogKind, view: OfferView, cents: number | 
         confirm: `Withdraw ${thing}`,
         cancel: `Keep ${thing}`,
       };
+    case "cancelDeal":
+      return {
+        title: seller ? `Cancel the deal with ${them}?` : "Cancel this deal?",
+        text: seller
+          ? `Your listing opens again and any offers on hold come back. ${Them} is told.`
+          : `${Them} is told, and the game is available again.`,
+        confirm: "Cancel deal",
+        cancel: "Keep deal",
+        placeholder: "Let them know why",
+      };
   }
 }
 
 /** Why the action isn't possible any more. */
 function overtaken(kind: OfferDialogKind, view: OfferView): { title: string; text: string } {
   const { offer, state, them, meId } = view;
-  if (state === "accepted" && offer.by === meId && offer.amount > 0) {
+  if (kind !== "cancelDeal" && state === "accepted" && offer.by === meId && offer.amount > 0) {
     const amount = formatPrice(offer.amount);
     const thing = view.role === "seller" ? "counter" : "offer";
     const before = kind === "withdraw" ? "you withdrew it" : "this change arrived";
     return {
       title: `${capitalize(them)} already accepted`,
-      text: `Your ${amount} ${thing} was accepted before ${before}, so ${amount} is the deal.`,
+      text: `Your ${amount} ${thing} was accepted before ${before}, so ${amount} is the deal. You can still cancel it.`,
     };
   }
   const { title, lines } = describeOffer(view);

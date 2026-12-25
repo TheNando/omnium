@@ -4,7 +4,7 @@ import { conversationOffer, currentOfferState } from "@omnium/schemas";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { MessageForm, MessageSent } from "../../components/MessageForm";
-import { Button, CARD, Strip, hintClass } from "../../components/ui";
+import { Button, CARD, LinkButton, Strip, hintClass } from "../../components/ui";
 import { dollarsToCents, firstName, formatPrice } from "../../lib/format";
 import { signInHref } from "../../lib/signIn";
 import { Thread } from "../threads/Thread";
@@ -73,14 +73,9 @@ export function BuyCard({ listing, me }: Props) {
       </Button>
     ) : (
       <p class="mt-1.5 mb-0 text-center">
-        <button
-          type="button"
-          class="inline-flex min-h-11 cursor-pointer items-center text-[15px] font-bold underline decoration-2 underline-offset-4"
-          data-opens="ask"
-          onClick={() => openForm("ask")}
-        >
+        <LinkButton data-opens="ask" onClick={() => openForm("ask")}>
           Ask a question
-        </button>
+        </LinkButton>
       </p>
     );
 

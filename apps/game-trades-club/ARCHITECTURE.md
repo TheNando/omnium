@@ -209,18 +209,17 @@ sequenceDiagram
 
 ## 8. Listing status
 
-`updateListing` still lets the owner set `status` by hand (until #44). The offer actions change it as well: an accept makes a listing Pending, `cancelDeal` and `reopenListing` make it Open, and `completeListing` makes it Complete.
+Nobody sets `status` by hand: `updateListing` refuses it, and it follows from the deal. The seller has these actions in the bar above their listing (`OwnerBar`); the buyer can cancel from their own thread. While a listing is Pending, its price, condition and game can't change and it can't be deleted. Browse shows Open and Pending listings, not Complete ones.
 
 ```mermaid
 stateDiagram-v2
   [*] --> open: createListing
-  open --> pending: owner updates
-  pending --> open: owner updates
-  pending --> complete: owner updates
-  open --> complete: owner updates
-  complete --> open: owner updates
+  open --> pending: answerOffer (accept)
+  pending --> open: cancelDeal (seller or buyer)
+  pending --> complete: completeListing
+  open --> complete: completeListing (traded outside the club)
+  complete --> open: reopenListing
   open --> [*]: deleteListing
-  pending --> [*]: deleteListing
   complete --> [*]: deleteListing
   note right of [*]
     On delete: images and files removed,

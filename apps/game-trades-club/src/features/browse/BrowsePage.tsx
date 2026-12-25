@@ -40,11 +40,14 @@ export function BrowsePage() {
   useDocumentTitle("Browse games");
   const [filters, setFilters] = useState<GamesFilterState>(readFiltersFromUrl);
   const unreadIds = useUnreadListingIds();
-  const listingFilters = useMemo(() => toListingFilters(filters), [filters]);
+  const listingFilters = useMemo(
+    () => ({ ...toListingFilters(filters), available: true as const }),
+    [filters],
+  );
   const listingsQuery = useListings(listingFilters);
   // The unfiltered set, for the subtitle and "n of M" count. Shares its cache entry with
   // `listingsQuery` whenever no filters are active and the sort is the default.
-  const totalQuery = useListings({});
+  const totalQuery = useListings({ available: true });
   const shopsQuery = useShops();
   const shops = useMemo(() => shopsQuery.data ?? [], [shopsQuery.data]);
   const { data: filterOptions } = useFilterOptions();
