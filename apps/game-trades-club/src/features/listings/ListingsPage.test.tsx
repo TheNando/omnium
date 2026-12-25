@@ -16,6 +16,10 @@ vi.mock("@omnium/query", () => ({
   useMe: () => ({ data: null }),
   useListing: () => ({ ...query, refetch }),
   useGtcAction: () => ({ mutateAsync: vi.fn() }),
+  useListingThreads: () => ({ isPending: true }),
+  useListings: () => ({}),
+  useExistingConversation: () => ({}),
+  GtcActionError: Error,
   useFilterOptions: () => ({
     data: { categories: [{ id: 1, name: "Card Game" }], mechanics: [] },
   }),
