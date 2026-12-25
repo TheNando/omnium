@@ -20,7 +20,6 @@ const base: ListingCardData = {
   condition: "like_new",
   price: 2000,
   status: "open",
-  hasUnread: null,
   minPlayers: 3,
   maxPlayers: 4,
   minPlaytime: 60,
@@ -28,8 +27,10 @@ const base: ListingCardData = {
   weight: 2.3,
 };
 
-const renderCard = (overrides: Partial<ListingCardData> = {}, index?: number) =>
-  render(<ListingCard listing={{ ...base, ...overrides }} index={index} />);
+const renderCard = (
+  overrides: Partial<ListingCardData> = {},
+  { index, unread }: { index?: number; unread?: boolean } = {},
+) => render(<ListingCard listing={{ ...base, ...overrides }} index={index} unread={unread} />);
 
 describe("<ListingCard />", () => {
   afterEach(() => cleanup());
@@ -103,14 +104,14 @@ describe("<ListingCard />", () => {
     expect(screen.queryByText("Unread")).toBeNull();
     cleanup();
 
-    renderCard({ status: "pending", hasUnread: true });
+    renderCard({ status: "pending" }, { unread: true });
     expect(screen.getByText("Pending")).toBeTruthy();
     expect(screen.getByTitle("Unread messages").textContent).toBe("Unread");
   });
 
   test("cycles the cover color by index", () => {
     const coverClass = (index: number) => {
-      const { container } = renderCard({}, index);
+      const { container } = renderCard({}, { index: index });
       const cls = container.querySelector(".halftone-circle")!.className;
       cleanup();
       return cls;

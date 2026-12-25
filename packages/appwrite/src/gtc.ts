@@ -315,17 +315,10 @@ export function listingQueries(filters: ListingFilters): string[] {
   return queries;
 }
 
-/** `hasUnread` is only meaningful to the owner, so it is cleared for everyone else. */
-const forViewer = (listing: Listing, viewerId: string | null): Listing =>
-  listing.userId === viewerId ? listing : { ...listing, hasUnread: false };
-
-export async function listListings(
-  filters: ListingFilters,
-  viewerId: string | null = null,
-): Promise<Listing[]> {
+export async function listListings(filters: ListingFilters): Promise<Listing[]> {
   const rows = await listAllRows(GTC_TABLES.listings, listingQueries(filters), listingSchema);
   const ordered = filters.sort === "rating" ? unratedLast(rows) : rows;
-  return ordered.map((listing) => forViewer(listing, viewerId));
+  return ordered;
 }
 
 /**
@@ -343,10 +336,7 @@ export type ListingDetail = Listing & {
   preferredShop: Shop | null;
 };
 
-export async function getListingDetail(
-  listingId: string,
-  viewerId: string | null = null,
-): Promise<ListingDetail | null> {
+export async function getListingDetail(listingId: string): Promise<ListingDetail | null> {
   const listing = await getRow(GTC_TABLES.listings, listingId, listingSchema);
   if (!listing) return null;
   const [images, seller, preferredShop] = await Promise.all([
@@ -358,19 +348,16 @@ export async function getListingDetail(
     getProfile(listing.userId),
     listing.preferredShopId ? getRow(GTC_TABLES.shops, listing.preferredShopId, shopSchema) : null,
   ]);
-  return { ...forViewer(listing, viewerId), images, seller, preferredShop };
+  return { ...listing, images, seller, preferredShop };
 }
 
 export type UserProfile = { user: Profile; currentListings: Listing[]; pastListings: Listing[] };
 
 /** A public profile with listings split into current (not complete) and past (complete). */
-export async function getUserProfile(
-  userId: string,
-  viewerId: string | null = null,
-): Promise<UserProfile | null> {
+export async function getUserProfile(userId: string): Promise<UserProfile | null> {
   const user = await getProfile(userId);
   if (!user) return null;
-  const listings = await listListings({ userId }, viewerId);
+  const listings = await listListings({ userId });
   return {
     user,
     currentListings: listings.filter((listing) => listing.status !== "complete"),
@@ -404,7 +391,6 @@ export async function listHeroListings(limit = 6): Promise<HeroListing[]> {
   const shopById = new Map(shops.map((shop) => [shop.$id, shop]));
   return listings.map((listing) => ({
     ...listing,
-    hasUnread: false,
     seller: profiles.get(listing.userId) ?? null,
     preferredShop: listing.preferredShopId ? (shopById.get(listing.preferredShopId) ?? null) : null,
   }));
@@ -503,13 +489,9 @@ export type ConversationItem = Conversation & { otherUserId: string; otherUser: 
 const otherUserId = (conversation: Conversation, userId: string) =>
   conversation.senderId === userId ? conversation.recipientId : conversation.senderId;
 
-/** The caller's conversations (row permissions hide everyone else's), newest activity first. */
-export async function listConversations(userId: string): Promise<ConversationItem[]> {
-  const conversations = await listAllRows(
-    GTC_TABLES.conversations,
-    [Query.contains("participantIds", [userId])],
-    conversationSchema,
-  );
+/** Conversations matching `query` (row permissions hide everyone else's), newest activity first. */
+async function queryConversations(userId: string, query: string): Promise<ConversationItem[]> {
+  const conversations = await listAllRows(GTC_TABLES.conversations, [query], conversationSchema);
   const profiles = await getProfiles(conversations.map((c) => otherUserId(c, userId)));
   return conversations
     .map((conversation) => {
@@ -520,6 +502,19 @@ export async function listConversations(userId: string): Promise<ConversationIte
       (b.lastMessageAt ?? b.$createdAt).localeCompare(a.lastMessageAt ?? a.$createdAt),
     );
 }
+
+/** All of the caller's conversations. */
+export const listConversations = (userId: string): Promise<ConversationItem[]> =>
+  queryConversations(userId, Query.contains("participantIds", [userId]));
+
+/**
+ * The caller's threads on a listing: a buyer gets at most their own, the seller one per buyer.
+ * Row permissions do the filtering.
+ */
+export const listListingThreads = (
+  listingId: string,
+  userId: string,
+): Promise<ConversationItem[]> => queryConversations(userId, Query.equal("listingId", [listingId]));
 
 export type ThreadMessage = Message & { sender: Profile | null };
 export type ConversationThread = { conversation: ConversationItem; messages: ThreadMessage[] };
@@ -567,6 +562,12 @@ export function subscribeToConversations(onChange: () => void): () => void {
     [tables.table(GTC_TABLES.conversations).row(), tables.table(GTC_TABLES.messages).row()],
     () => onChange(),
   );
+}
+
+/** Calls `onChange` when the listing changes, e.g. when it turns Pending or its price drops. */
+export function subscribeToListing(listingId: string, onChange: () => void): () => void {
+  const listings = Channel.tablesdb(GTC_DATABASE_ID).table(GTC_TABLES.listings);
+  return appwrite().client.subscribe(listings.row(listingId), () => onChange());
 }
 
 // ---------------------------------------------------------------- storage URLs

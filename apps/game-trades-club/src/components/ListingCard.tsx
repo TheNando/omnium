@@ -16,7 +16,6 @@ export type ListingCardData = Pick<
   | "condition"
   | "price"
   | "status"
-  | "hasUnread"
   | "minPlayers"
   | "maxPlayers"
   | "minPlaytime"
@@ -28,6 +27,8 @@ export type ListingCardProps = {
   listing: ListingCardData;
   /** Position in the grid; picks the cover color. Defaults to a hash of the listing id. */
   index?: number;
+  /** The viewer owns the listing and has an unread thread about it. */
+  unread?: boolean;
 };
 
 /** Cover colors, cycled by position: flame, sun, navy (ink), teal (sea). */
@@ -104,7 +105,7 @@ const UnreadDot = () => (
 type Stat = { label: string; value: string; icon: ComponentChildren };
 
 /** Renders a linked summary card for a marketplace listing. */
-export function ListingCard({ listing, index }: ListingCardProps) {
+export function ListingCard({ listing, index, unread = false }: ListingCardProps) {
   const imageUrl = listing.coverImageId
     ? gtc.listingThumbUrl(listing.coverImageId)
     : listing.gameImageFileId
@@ -171,7 +172,7 @@ export function ListingCard({ listing, index }: ListingCardProps) {
           <Badge>{formatCondition(listing.condition)}</Badge>
           {/* Open is the default, so only Pending and Complete get a badge. */}
           {listing.status !== "open" && <Badge>{STATUS_LABELS[listing.status]}</Badge>}
-          {listing.hasUnread && (
+          {unread && (
             <Badge icon={<UnreadDot />} title="Unread messages">
               Unread
             </Badge>

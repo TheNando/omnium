@@ -1,4 +1,4 @@
-import { useFilterOptions, useListings, useShops } from "@omnium/query";
+import { useFilterOptions, useListings, useShops, useUnreadListingIds } from "@omnium/query";
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { ListingCard } from "../../components/ListingCard";
@@ -39,6 +39,7 @@ const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap
 export function BrowsePage() {
   useDocumentTitle("Browse games");
   const [filters, setFilters] = useState<GamesFilterState>(readFiltersFromUrl);
+  const unreadIds = useUnreadListingIds();
   const listingFilters = useMemo(() => toListingFilters(filters), [filters]);
   const listingsQuery = useListings(listingFilters);
   // The unfiltered set, for the subtitle and "n of M" count. Shares its cache entry with
@@ -168,7 +169,7 @@ export function BrowsePage() {
             <ul class={GRID}>
               {listings.map((listing, i) => (
                 <li key={listing.$id}>
-                  <ListingCard listing={listing} index={i} />
+                  <ListingCard listing={listing} index={i} unread={unreadIds.has(listing.$id)} />
                 </li>
               ))}
             </ul>

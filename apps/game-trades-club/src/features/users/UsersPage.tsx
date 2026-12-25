@@ -1,5 +1,5 @@
 import { type GtcUser } from "@omnium/appwrite";
-import { useMe, useProfile } from "@omnium/query";
+import { useMe, useProfile, useUnreadListingIds } from "@omnium/query";
 import type { Listing, Profile } from "@omnium/schemas";
 import { useState } from "preact/hooks";
 import { MessageForm } from "../../components/MessageForm";
@@ -178,6 +178,7 @@ type ListingsSectionProps = {
 };
 
 function ListingsSection({ title, emptyLabel, listings }: ListingsSectionProps) {
+  const unreadIds = useUnreadListingIds();
   return (
     <div class="flex flex-col gap-4">
       <div class="flex items-baseline justify-between gap-3">
@@ -192,7 +193,7 @@ function ListingsSection({ title, emptyLabel, listings }: ListingsSectionProps) 
         <ul class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {listings.map((listing, i) => (
             <li key={listing.$id}>
-              <ListingCard listing={listing} index={i} />
+              <ListingCard listing={listing} index={i} unread={unreadIds.has(listing.$id)} />
             </li>
           ))}
         </ul>

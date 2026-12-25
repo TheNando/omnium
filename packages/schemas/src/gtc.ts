@@ -385,7 +385,6 @@ export const listingSchema = z.object({
   mechanicIds: intArray,
   coverImageId: nStr,
   imageCount: z.number().int(),
-  hasUnread: z.boolean().nullable(),
 });
 export type Listing = z.infer<typeof listingSchema>;
 
@@ -473,7 +472,8 @@ export function myLastReadAt(conversation: Conversation, userId: string): string
 
 /** A conversation is unread when the other side wrote after the caller last read it. */
 export function isConversationUnread(conversation: Conversation, userId: string): boolean {
-  if (!conversation.lastMessageAt || !conversation.lastSenderId) return false;
+  // No sender on a newer message means it is unread for both sides.
+  if (!conversation.lastMessageAt) return false;
   if (conversation.lastSenderId === userId) return false;
   return (
     new Date(conversation.lastMessageAt).getTime() >

@@ -25,7 +25,6 @@ import {
   loadOwnConversation,
   ownListing,
   readTimeKey,
-  refreshHasUnread,
   type Deps,
   type Failure,
 } from "./common.ts";
@@ -188,7 +187,6 @@ async function createListing(
     ...gameCopy(game),
     coverImageId: null,
     imageCount: 0,
-    hasUnread: false,
   };
   await store.createListing(listingId, data);
   await store.refreshFilterOptions();
@@ -438,7 +436,6 @@ async function startConversation(
       writes: messageWrites(deps, { conversation, isNew }, messageId, userId, text),
     };
   });
-  if (result.ok) await refreshHasUnread(store, listingId);
   return result;
 }
 
@@ -448,18 +445,15 @@ async function sendMessage(
   userId: string,
 ): Promise<GtcActionResult> {
   const messageId = deps.newId();
-  let listingId: string | null = null;
   const { result } = await save(deps, async () => {
     const conversation = await loadOwnConversation(deps.store, action.conversationId, userId);
     if ("ok" in conversation) return conversation;
-    listingId = conversation.listingId;
     const thread = { conversation, isNew: false };
     return {
       id: conversation.$id,
       writes: messageWrites(deps, thread, messageId, userId, action.text),
     };
   });
-  if (result.ok) await refreshHasUnread(deps.store, listingId);
   return result;
 }
 
@@ -572,7 +566,6 @@ export async function runAction(
       await store.updateConversation(conversation.$id, {
         [readTimeKey(conversation, userId)]: deps.now().toISOString(),
       });
-      await refreshHasUnread(store, conversation.listingId);
       return done(conversation.$id);
     }
     case "makeOffer":
