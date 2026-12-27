@@ -157,7 +157,7 @@
   }
 }
 
-/* Stylized street-grid map (landing page pickup shops card): white lines on mint. */
+/* Stylized street-grid map (PinMap): white lines on mint. */
 @utility map-grid {
   background-color: var(--color-mint);
   background-image:
