@@ -31,8 +31,11 @@ import { offerHistory } from "./offerHistory";
 type Props = {
   /** With `offerPreviousAmount` when known, so a change shows before the messages load. */
   conversation: ConversationItem | ListingThread;
-  /** Null when there is no listing, or it was deleted. */
-  listing: ThreadListing | null;
+  /**
+   * Null when there is no listing, or it was deleted. Undefined when it didn't load: the messages
+   * still work, but the offer stays hidden because nobody knows where it stands.
+   */
+  listing: ThreadListing | null | undefined;
   meId: string;
   /** Level of the "Conversation with" heading. */
   headingLevel?: 2 | 3;
@@ -47,11 +50,12 @@ type Props = {
  */
 export function Thread({
   conversation: known,
-  listing,
+  listing: maybeListing,
   meId,
   headingLevel = 2,
   flat = false,
 }: Props) {
+  const listing = maybeListing ?? null;
   const query = useConversation(known.$id);
   const resend = useGtcAction();
   const [dialog, setDialog] = useState<OfferDialogKind | null>(null);
@@ -91,7 +95,7 @@ export function Thread({
   const actions = actionsOf(meId);
   const state = offer && currentOfferState(offer, listing?.status ?? "complete", now);
   const view: OfferView | null =
-    offer && state && role
+    offer && state && role && maybeListing !== undefined
       ? {
           role,
           meId,
@@ -155,7 +159,7 @@ export function Thread({
           }
           error={resend.error}
         />
-      ) : role === "seller" ? (
+      ) : role === "seller" && !offer ? (
         <>
           <Strip tone="wait">No offer, just a question</Strip>
           {listing?.status === "open" ? (
@@ -165,7 +169,7 @@ export function Thread({
           ) : null}
         </>
       ) : null}
-      {view || (role === "seller" && listing?.status === "open") ? (
+      {view || (role === "seller" && !offer && listing?.status === "open") ? (
         <hr class="-mx-6 my-[22px] border-0 border-t-2 border-ink" />
       ) : null}
 

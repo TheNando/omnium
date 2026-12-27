@@ -51,6 +51,11 @@ export function formatDay(value: string): string {
   return new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+/** Formats a date string as a time, e.g. "2:18 PM". */
+export function formatTime(value: string): string {
+  return new Date(value).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
 /** Formats a date string as a short day and time, e.g. "Dec 24, 2:18 PM". */
 export function formatDayTime(value: string): string {
   return new Date(value).toLocaleString(undefined, {

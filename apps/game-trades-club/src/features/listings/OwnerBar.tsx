@@ -8,7 +8,7 @@ import { OfferDialog } from "../threads/OfferDialog";
 import type { OfferView } from "../threads/describeOffer";
 import { offerHistory } from "../threads/offerHistory";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
-import { standing } from "./OffersSection";
+import { standing } from "../threads/standing";
 
 type Props = {
   listing: ListingDetail;

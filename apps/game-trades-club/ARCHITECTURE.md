@@ -284,5 +284,6 @@ sequenceDiagram
 ```
 
 - Overlapping Appwrite commits can both update the same row (appwrite/appwrite#14489), so the two fixed row ids decide who wins, not the updates.
+- The listing page and `/inbox` show the same thread component (`features/threads/Thread.tsx`). `/inbox` loads each conversation with its listing, because an offer's state depends on the listing's status. `/inbox` opens nothing by itself: opening a conversation marks it read.
 - The offer columns on the conversation are a copy for display. Actions decide from the messages, and repair the copy when it is behind.
 - Holding, releasing and closing other offers compares what is stored with the listing, so a run that crashed is finished by the next offer action on that listing. Until then `currentOfferState` gives the right state.
