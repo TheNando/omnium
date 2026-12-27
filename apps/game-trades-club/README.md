@@ -130,7 +130,7 @@ Merging to `main` deploys everything: `.github/workflows/deploy.yml` checks, tes
 #### One-time setup
 
 1. In GitHub, create an environment named `production` and limit its deployment branches to `main`.
-2. In the Appwrite Console, create an API key that can read and write functions and sites, and read databases, tables, columns, indexes and buckets. Treat it like an admin key: it can replace function code. Save it as the secret `APPWRITE_DEPLOY_KEY` in the `production` environment.
+2. In the Appwrite Console, create an API key that can read and write functions and sites, and read databases, tables, columns, indexes, buckets and rules (`rules.read`, which the CLI needs to deploy). Treat it like an admin key: it can replace function code. Save it as the secret `APPWRITE_DEPLOY_KEY` in the `production` environment.
 3. Run the Deploy workflow by hand with `check only`, then `rooms-cleanup`, then `all`.
 4. Set the repository variable `DEPLOY_ON_MERGE` to `true`. Until then, merges don't deploy.
 
