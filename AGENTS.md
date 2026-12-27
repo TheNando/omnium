@@ -37,6 +37,7 @@ Shared packages export TypeScript source (`"exports": "./src/index.ts"`) and dep
 ## Appwrite
 
 - Appwrite resources (databases, collections/tables, buckets, functions, sites) are defined in the root `appwrite.config.json` and deployed with the Appwrite CLI (`appwrite push`). Change them there, not only in the Console.
+- Merging to `main` deploys the functions and sites (`.github/workflows/deploy.yml`). Tables and buckets are never pushed automatically: apply those changes to the server before merging, or the deploy stops.
 - Generate TypeScript types with `appwrite types`; keep `packages/schemas` in sync with them.
 - Parse Appwrite responses with the Zod schemas inside `packages/appwrite`; apps should not call the SDK directly.
 - Data fetching in apps goes through TanStack Query hooks from `packages/query`, using its query-key factories.

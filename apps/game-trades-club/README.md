@@ -121,7 +121,22 @@ Function tests live in `functions/gtc/tests` and `functions/gtc-game-ranks/tests
 
 ### Deploy
 
-Deploy the backend before the Site: the app and the functions expect the tables, buckets and scopes in `appwrite.config.json` to exist. Run everything from the repo root, and in this order:
+Merging to `main` deploys everything: `.github/workflows/deploy.yml` checks, tests and builds the repo, then deploys each Function and the Site and confirms the new versions are live. It never pushes tables, buckets, teams or function variables.
+
+**When a PR changes tables or buckets**, apply the additions to the server before merging (see the warning below). The deploy runs `check-push.ts --require-in-sync` first and stops, with nothing deployed, if the server and `appwrite.config.json` differ. Apply what it lists, then re-run the workflow.
+
+**To roll back**, re-run the last good Deploy run in GitHub Actions, or activate an older deployment in the Appwrite Console. Use the Console if the tables have changed since, because the check blocks the re-run. Functions deploy before the Site, so they must keep working with the previous Site version.
+
+#### One-time setup
+
+1. In GitHub, create an environment named `production` and limit its deployment branches to `main`.
+2. In the Appwrite Console, create an API key that can read and write functions and sites, and read databases, tables, columns, indexes and buckets. Treat it like an admin key: it can replace function code. Save it as the secret `APPWRITE_DEPLOY_KEY` in the `production` environment.
+3. Run the Deploy workflow by hand with `check only`, then `rooms-cleanup`, then `all`.
+4. Set the repository variable `DEPLOY_ON_MERGE` to `true`. Until then, merges don't deploy.
+
+#### Deploying by hand
+
+For a new project, or when GitHub Actions can't be used. The app and the functions expect the tables, buckets and scopes in `appwrite.config.json` to exist, so the order matters. From the repo root:
 
 ```bash
 vp run -r build                    # builds app dist/ and function dist/ bundles
@@ -131,9 +146,7 @@ appwrite push tables
 appwrite push buckets
 appwrite push teams                # first deploy only
 
-appwrite push function --function-id gtc --activate --force
-appwrite push function --function-id gtc-game-ranks --activate --force
-appwrite push site --site-id game-trades-club --activate --force
+vpx tools/appwrite/deploy.ts all   # or one function or site id
 ```
 
 On a new project, finish with the manual steps above: add admins to the `admins` team, set the function variables, then load the game catalog at `/admin/ranks`.

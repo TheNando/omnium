@@ -1,0 +1,69 @@
+# Deploys the functions and sites in appwrite.config.json. Tables, buckets, teams and function
+# variables are never pushed: the database check stops the deploy when they need a manual change.
+#
+# Setup and rollback: apps/game-trades-club/README.md, "Deploy".
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to deploy
+        type: choice
+        default: check only
+        options: [check only, rooms-cleanup, all]
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never stop one halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Merges deploy once the repository variable DEPLOY_ON_MERGE is "true".
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.DEPLOY_ON_MERGE == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      # The config's endpoint is a home network address, which GitHub can't reach.
+      APPWRITE_ENDPOINT: https://api.gametrades.club/v1
+      APPWRITE_NO_UPDATE_CHECK: "1"
+      # Public values: they end up in the site's JavaScript.
+      VITE_APPWRITE_ENDPOINT: https://api.gametrades.club/v1
+      VITE_APPWRITE_PROJECT_ID: 6ae7a0810019ddca5a94
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No dependency cache here, so a deploy never installs something another run stored.
+      - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
+        with:
+          run-install: |
+            args: ["--frozen-lockfile"]
+      - name: Check, test and build
+        run: vp run ready
+      # After the build, so the key isn't on disk while tests and build plugins run.
+      - name: Sign in to Appwrite
+        env:
+          APPWRITE_DEPLOY_KEY: ${{ secrets.APPWRITE_DEPLOY_KEY }}
+        run: |
+          if [ -z "$APPWRITE_DEPLOY_KEY" ]; then
+            echo "::error::Add the APPWRITE_DEPLOY_KEY secret to the production environment."
+            exit 1
+          fi
+          tools/appwrite/node_modules/.bin/appwrite client --endpoint "$APPWRITE_ENDPOINT" --key "$APPWRITE_DEPLOY_KEY"
+      - name: Check the database matches the config
+        run: vpx tools/appwrite/check-push.ts --require-in-sync
+      - name: Deploy
+        if: github.event_name == 'push' || inputs.target != 'check only'
+        env:
+          TARGET: ${{ inputs.target || 'all' }}
+        run: vpx tools/appwrite/deploy.ts "$TARGET"
