@@ -280,6 +280,128 @@ describe("addListingImage", () => {
   });
 });
 
+describe("photos when something goes wrong or happens at once", () => {
+  const add = (listingId: string, fileId: string) => {
+    store.addFile(fileId, "alice");
+    return run({ action: "addListingImage", listingId, fileId }, "alice");
+  };
+  const remove = (listingId: string, imageId: string, userId = "alice") =>
+    run({ action: "removeListingImage", listingId, imageId }, userId);
+  const idOf = (fileId: string) => store.images.find((image) => image.fileId === fileId)!.$id;
+  /** The count, rows, files and cover all agree. */
+  const expectPhotos = (listingId: string, fileIds: string[]) => {
+    expect(store.images.map((image) => image.fileId)).toEqual(fileIds);
+    expect([...store.files.keys()].sort()).toEqual([...fileIds].sort());
+    expect(store.listings.get(listingId)).toMatchObject({
+      imageCount: fileIds.length,
+      coverImageId: fileIds[0] ?? null,
+    });
+  };
+
+  test("four uploads at once: exactly three are saved", async () => {
+    const id = await createAliceListing();
+    const results = await Promise.all(["a", "b", "c", "d"].map((fileId) => add(id, fileId)));
+    expect(results.filter((result) => result.ok)).toHaveLength(3);
+    expect(results.find((result) => !result.ok)).toMatchObject({ error: "conflict" });
+    expectPhotos(
+      id,
+      store.images.map((image) => image.fileId),
+    );
+    expect(store.images).toHaveLength(3);
+  });
+
+  test.each(["reserveImageSlot", "lockFile", "createListingImage", "updateListing"] as const)(
+    "a failed %s leaves no row, file or taken slot",
+    async (step) => {
+      const id = await createAliceListing();
+      vi.spyOn(store, step).mockRejectedValueOnce(new Error("down"));
+      expect(await add(id, "a")).toMatchObject({ error: "internal" });
+      expectPhotos(id, []);
+      expect((await add(id, "b")).ok).toBe(true);
+      expectPhotos(id, ["b"]);
+    },
+  );
+
+  test("a photo that can't be undone keeps its file and slot", async () => {
+    const id = await createAliceListing();
+    vi.spyOn(store, "updateListing").mockRejectedValueOnce(new Error("down"));
+    vi.spyOn(store, "deleteListingImage").mockRejectedValueOnce(new Error("down"));
+    expect((await add(id, "a")).ok).toBe(false);
+    expect(store.files.has("a")).toBe(true);
+    expect(store.images).toHaveLength(1);
+    expect(store.listings.get(id)!.imageCount).toBe(1);
+  });
+
+  test("a photo added while the listing is deleted leaves nothing behind", async () => {
+    // Before the row is created, and in between the two clean-ups.
+    for (const step of ["lockFile", "createListingImage"] as const) {
+      const id = await createAliceListing();
+      const original = store[step].bind(store) as (...args: unknown[]) => Promise<void>;
+      vi.spyOn(store, step).mockImplementationOnce(async (...args: unknown[]) => {
+        await run({ action: "deleteListing", listingId: id }, "alice");
+        await original(...args);
+      });
+      expect(await add(id, "late")).toMatchObject({ error: "not_found" });
+      expect(store.images).toEqual([]);
+      expect(store.files.size).toBe(0);
+    }
+    const id = await createAliceListing();
+    const deleteListing = store.deleteListing.bind(store);
+    vi.spyOn(store, "deleteListing").mockImplementationOnce(async (listingId) => {
+      await add(id, "late");
+      await deleteListing(listingId);
+    });
+    await run({ action: "deleteListing", listingId: id }, "alice");
+    expect(store.images).toEqual([]);
+    expect(store.files.size).toBe(0);
+  });
+
+  test("removing the cover promotes the next photo and frees a slot", async () => {
+    const id = await createAliceListing();
+    for (const fileId of ["a", "b", "c"]) await add(id, fileId);
+    expect(await remove(id, idOf("a"))).toMatchObject({ ok: true });
+    expectPhotos(id, ["b", "c"]);
+    await remove(id, idOf("c"));
+    expectPhotos(id, ["b"]);
+    expect((await add(id, "d")).ok).toBe(true);
+    await remove(id, idOf("b"));
+    await remove(id, idOf("d"));
+    expectPhotos(id, []);
+  });
+
+  test("only the owner can remove, and only from the photo's own listing", async () => {
+    const id = await createAliceListing();
+    const other = await createAliceListing();
+    await add(id, "a");
+    expect(await remove(id, idOf("a"), "bob")).toMatchObject({ error: "not_found" });
+    expect(await remove(other, idOf("a"))).toMatchObject({ error: "not_found" });
+    expectPhotos(id, ["a"]);
+  });
+
+  test("removing the same photo twice at once frees one slot", async () => {
+    const id = await createAliceListing();
+    for (const fileId of ["a", "b"]) await add(id, fileId);
+    await Promise.all([remove(id, idOf("a")), remove(id, idOf("a"))]);
+    expectPhotos(id, ["b"]);
+    expect(store.listings.get(id)!.imageCount).toBe(1);
+  });
+
+  test("removing every photo at once leaves no cover", async () => {
+    const id = await createAliceListing();
+    for (const fileId of ["a", "b", "c"]) await add(id, fileId);
+    await Promise.all(["a", "b", "c"].map((fileId) => remove(id, idOf(fileId))));
+    expectPhotos(id, []);
+  });
+
+  test("a failed removal keeps the photo as it was", async () => {
+    const id = await createAliceListing();
+    for (const fileId of ["a", "b"]) await add(id, fileId);
+    vi.spyOn(store, "deleteListingImage").mockRejectedValueOnce(new Error("down"));
+    await expect(remove(id, idOf("a"))).rejects.toThrow("down");
+    expectPhotos(id, ["a", "b"]);
+  });
+});
+
 describe("conversations", () => {
   test("rules for starting one", async () => {
     const id = await createAliceListing();

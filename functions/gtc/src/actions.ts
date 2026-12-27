@@ -321,18 +321,63 @@ async function deleteListing(deps: Deps, listingId: string, userId: string) {
   const blocked = await blockAccepts(deps, listing);
   if (blocked) return blocked;
   if (!(await closeThreads(deps, listing))) return BUSY;
-  const images = await store.listListingImages(listing.$id);
-  await store.deleteListingImages(listing.$id);
-  for (const image of images) {
-    try {
-      await store.deleteFile(image.fileId);
-    } catch (error) {
-      deps.logError(`Unable to delete file ${image.fileId}: ${String(error)}`);
-    }
-  }
+  await deleteImages(deps, listing.$id);
   await store.deleteListing(listing.$id);
+  // Again, for a photo added meanwhile. One added after this finds the listing gone.
+  await deleteImages(deps, listing.$id);
   await store.refreshFilterOptions();
   return done(listing.$id);
+}
+
+async function deleteImages(deps: Deps, listingId: string) {
+  const images = await deps.store.listListingImages(listingId);
+  if (images.length === 0) return;
+  await deps.store.deleteListingImages(listingId);
+  for (const image of images) await tryDeleteFile(deps, image.fileId);
+}
+
+/** A file left behind is logged; it never fails the action. */
+async function tryDeleteFile({ store, logError }: Deps, fileId: string) {
+  try {
+    await store.deleteFile(fileId);
+  } catch (error) {
+    logError(`Unable to delete file ${fileId}: ${String(error)}`);
+  }
+}
+
+/** A slot that stays taken is logged; it never fails the action. */
+async function tryReleaseSlot({ store, logError }: Deps, listingId: string) {
+  try {
+    await store.releaseImageSlot(listingId);
+  } catch (error) {
+    logError(`Unable to free an image slot on ${listingId}: ${String(error)}`);
+  }
+}
+
+/**
+ * Makes the oldest image the cover. It checks again after each write, so when several requests
+ * change the images at once, the last one to write leaves the right cover. False when the listing
+ * is gone.
+ */
+async function syncCover(store: Store, listingId: string): Promise<boolean> {
+  for (let check = 0; check < 5; check++) {
+    const [first] = await store.listListingImages(listingId);
+    const listing = await store.getListing(listingId);
+    if (!listing) return false;
+    const coverImageId = first?.fileId ?? null;
+    if (listing.coverImageId === coverImageId) return true;
+    await store.updateListing(listingId, { coverImageId });
+  }
+  return true;
+}
+
+/** For when the photo itself is already settled: a wrong cover is logged. */
+async function trySyncCover({ store, logError }: Deps, listingId: string) {
+  try {
+    await syncCover(store, listingId);
+  } catch (error) {
+    logError(`Unable to update the cover of ${listingId}: ${String(error)}`);
+  }
 }
 
 async function addListingImage(
@@ -348,19 +393,38 @@ async function addListingImage(
     return fail("not_found", "Image not found");
   }
   const discard = async (failure: Failure) => {
-    await store.deleteFile(fileId).catch(() => {});
+    await tryDeleteFile(deps, fileId);
     return failure;
   };
   if (!listing) return discard(fail("not_found", "Listing not found"));
   if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.mimeType)) {
     return discard(fail("invalid_request", "Images must be webp, png, or jpg."));
   }
-  if (!(await store.reserveImageSlot(listing.$id, MAX_LISTING_IMAGES))) {
-    return discard(fail("conflict", `You can upload up to ${MAX_LISTING_IMAGES} images.`));
+  try {
+    if (!(await store.reserveImageSlot(listing.$id, MAX_LISTING_IMAGES))) {
+      return discard(fail("conflict", `You can upload up to ${MAX_LISTING_IMAGES} images.`));
+    }
+  } catch (error) {
+    deps.logError(`Unable to reserve an image slot on ${listing.$id}: ${String(error)}`);
+    return discard(fail("internal", "Unable to save image"));
   }
+  // Chosen here, so a row whose creation answered with an error can still be removed.
+  const imageId = deps.newId();
+  const undo = async (failure: Failure) => {
+    try {
+      await store.deleteListingImage(imageId);
+    } catch (error) {
+      // The photo is still on the listing, so it keeps its file and its slot.
+      deps.logError(`Unable to undo image ${imageId}: ${String(error)}`);
+      return failure;
+    }
+    await trySyncCover(deps, listing.$id);
+    await tryReleaseSlot(deps, listing.$id);
+    return discard(failure);
+  };
   try {
     await store.lockFile(fileId);
-    const image = await store.createListingImage({
+    await store.createListingImage(imageId, {
       listingId: listing.$id,
       ownerId: userId,
       fileId,
@@ -368,18 +432,45 @@ async function addListingImage(
       height: null,
       mimeType: file.mimeType,
     });
-    // The cover is the oldest image, which also settles two first uploads racing.
-    const [first] = await store.listListingImages(listing.$id);
-    const coverImageId = first?.fileId ?? fileId;
-    if (coverImageId !== listing.coverImageId) {
-      await store.updateListing(listing.$id, { coverImageId });
+    if (!(await syncCover(store, listing.$id))) {
+      return await undo(fail("not_found", "Listing not found"));
     }
-    return done(image.$id, true);
+    return done(imageId, true);
   } catch (error) {
     deps.logError(`Unable to save image ${fileId}: ${String(error)}`);
-    await store.releaseImageSlot(listing.$id).catch(() => {});
-    return discard(fail("internal", "Unable to save image"));
+    return undo(fail("internal", "Unable to save image"));
   }
+}
+
+async function removeListingImage(
+  deps: Deps,
+  { listingId, imageId }: { listingId: string; imageId: string },
+  userId: string,
+): Promise<GtcActionResult> {
+  const { store } = deps;
+  const listing = await ownListing(store, listingId, userId);
+  if (!listing) return fail("not_found", "Listing not found");
+  const images = await store.listListingImages(listing.$id);
+  const image = images.find(({ $id }) => $id === imageId);
+  if (!image) return fail("not_found", "This photo was already removed.");
+
+  // The next cover goes first: if a later step fails, the cover still points to a photo that exists.
+  if (listing.coverImageId === image.fileId) {
+    const next = images.find(({ $id }) => $id !== imageId);
+    await store.updateListing(listing.$id, { coverImageId: next?.fileId ?? null });
+  }
+  let removed: boolean;
+  try {
+    removed = await store.deleteListingImage(imageId);
+  } finally {
+    // Puts the cover back if the photo stayed, and settles photos added or removed meanwhile.
+    await trySyncCover(deps, listing.$id);
+  }
+  if (removed) {
+    await tryReleaseSlot(deps, listing.$id);
+    await tryDeleteFile(deps, image.fileId);
+  }
+  return done(imageId);
 }
 
 async function startConversation(
@@ -557,6 +648,8 @@ export async function runAction(
       return deleteListing(deps, action.listingId, userId);
     case "addListingImage":
       return addListingImage(deps, action, userId);
+    case "removeListingImage":
+      return removeListingImage(deps, action, userId);
     case "startConversation":
       return startConversation(deps, action, userId);
     case "sendMessage":

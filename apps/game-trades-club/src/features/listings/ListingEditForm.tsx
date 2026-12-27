@@ -20,12 +20,19 @@ import { dollarsToCents, formatPrice, formatShopOptionLabel } from "../../lib/fo
 
 type ListingEditFormProps = {
   listing: ListingDetail;
+  /** Closing the form would hide how the upload ends, so it waits. */
+  addingPhotos: boolean;
   onCancel: () => void;
   onSaved: () => void;
 };
 
 /** Edits the seller's listing, in place of its description. */
-export function ListingEditForm({ listing, onCancel, onSaved }: ListingEditFormProps) {
+export function ListingEditForm({
+  listing,
+  addingPhotos,
+  onCancel,
+  onSaved,
+}: ListingEditFormProps) {
   const id = useId();
   const { data: shops = [] } = useShops();
   const [description, setDescription] = useState(listing.description ?? "");
@@ -55,7 +62,7 @@ export function ListingEditForm({ listing, onCancel, onSaved }: ListingEditFormP
 
   const submit = async (event: Event) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || addingPhotos) return;
     setFormError("");
     setSubmitted(true);
     if (problem) {
@@ -101,7 +108,7 @@ export function ListingEditForm({ listing, onCancel, onSaved }: ListingEditFormP
         {locked ? (
           <p class="mt-3 mb-0 rounded-xl border-2 border-ink bg-sun px-3.5 py-2.5 text-[15px] leading-normal font-semibold">
             The price and condition can't change while a deal is pending. You can still edit the
-            pickup shop and description.
+            photos, pickup shop and description.
           </p>
         ) : null}
       </div>
@@ -234,12 +241,18 @@ export function ListingEditForm({ listing, onCancel, onSaved }: ListingEditFormP
           shadow="none"
           class="max-sm:flex-auto"
           onClick={onCancel}
-          disabled={saving}
+          disabled={saving || addingPhotos}
         >
           Cancel
         </Button>
-        <Button type="submit" size="lg" shadow="flame" class="max-sm:flex-auto" disabled={saving}>
-          {saving ? "Saving…" : "Save changes"}
+        <Button
+          type="submit"
+          size="lg"
+          shadow="flame"
+          class="max-sm:flex-auto"
+          disabled={saving || addingPhotos}
+        >
+          {saving ? "Saving…" : addingPhotos ? "Adding photos…" : "Save changes"}
         </Button>
       </div>
     </form>

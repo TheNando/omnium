@@ -182,6 +182,11 @@ export async function uploadListingImage(file: File, userId: string): Promise<st
   return created.$id;
 }
 
+/** Deletes a file the caller uploaded. Refused once the `gtc` Function has attached it. */
+export async function deleteUploadedImage(fileId: string): Promise<void> {
+  await appwrite().storage.deleteFile({ bucketId: GTC_BUCKETS.listingImages, fileId });
+}
+
 // ---------------------------------------------------------------- reads
 
 async function getRow<T>(tableId: string, rowId: string, schema: Parser<T>): Promise<T | null> {
@@ -355,7 +360,13 @@ export async function getListingDetail(listingId: string): Promise<ListingDetail
   const [images, seller, preferredShop] = await Promise.all([
     listRows(
       GTC_TABLES.listingImages,
-      [Query.equal("listingId", [listingId]), Query.orderAsc("$createdAt"), Query.limit(10)],
+      // The same order as the Function, which makes the first one the cover.
+      [
+        Query.equal("listingId", [listingId]),
+        Query.orderAsc("$createdAt"),
+        Query.orderAsc("$id"),
+        Query.limit(10),
+      ],
       listingImageSchema,
     ),
     getProfile(listing.userId),

@@ -176,6 +176,7 @@ export class FakeStore implements Store {
     this.listings.set(listingId, row(listingId, data));
   }
   async updateListing(listingId: string, data: Partial<Data<Listing>>) {
+    if (!this.listings.has(listingId)) throw new Error("Row not found");
     this.listings.set(listingId, { ...this.listings.get(listingId)!, ...data });
   }
   async deleteListing(listingId: string) {
@@ -188,7 +189,8 @@ export class FakeStore implements Store {
     return true;
   }
   async releaseImageSlot(listingId: string) {
-    this.listings.get(listingId)!.imageCount--;
+    const listing = this.listings.get(listingId);
+    if (listing && listing.imageCount > 0) listing.imageCount--;
   }
   async refreshFilterOptions() {
     this.filterRefreshes++;
@@ -196,10 +198,13 @@ export class FakeStore implements Store {
   async listListingImages(listingId: string) {
     return this.images.filter((image) => image.listingId === listingId);
   }
-  async createListingImage(data: Data<ListingImage>) {
-    const image = row(`img${this.images.length}`, data);
-    this.images.push(image);
-    return image;
+  async createListingImage(imageId: string, data: Data<ListingImage>) {
+    this.images.push(row(imageId, data));
+  }
+  async deleteListingImage(imageId: string) {
+    const count = this.images.length;
+    this.images = this.images.filter((image) => image.$id !== imageId);
+    return this.images.length < count;
   }
   async deleteListingImages(listingId: string) {
     this.images = this.images.filter((image) => image.listingId !== listingId);

@@ -3,12 +3,16 @@ import type { ListingImage } from "@omnium/schemas";
 import { useState } from "preact/hooks";
 import { coverColor } from "../../components/ListingCard";
 import { cx } from "../../components/ui";
+import { ListingPhotosEditor } from "./ListingPhotosEditor";
 
 type Props = {
   listingId: string;
   images: ListingImage[];
   gameName: string;
   gameImageFileId: string | null;
+  /** Swaps the thumbnails for the photo controls, for the owner. */
+  isEditing: boolean;
+  onBusyChange: (busy: boolean) => void;
 };
 
 type Picture = {
@@ -80,7 +84,13 @@ export function ListingGallery(props: Props) {
         )}
       </div>
 
-      {list.length > 1 ? (
+      {props.isEditing ? (
+        <ListingPhotosEditor
+          listingId={props.listingId}
+          images={props.images}
+          onBusyChange={props.onBusyChange}
+        />
+      ) : list.length > 1 ? (
         <ul class="m-0 flex list-none flex-wrap gap-3 p-0">
           {list.map((picture) => {
             const isActive = picture === active;
@@ -104,7 +114,7 @@ export function ListingGallery(props: Props) {
         </ul>
       ) : null}
 
-      {props.images.length === 0 ? (
+      {props.images.length === 0 && !props.isEditing ? (
         <p class="m-0 text-sm text-ink-muted">The seller hasn't added photos of their copy yet.</p>
       ) : null}
     </div>

@@ -35,6 +35,7 @@ export function ListingsPage({ id }: { id?: string }) {
 
 function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | null }) {
   const [editRequested, setIsEditing] = useState(false);
+  const [addingPhotos, setAddingPhotos] = useState(false);
   // A traded listing has nothing left to edit, even when the trade came from another tab.
   const isEditing = editRequested && listing.status !== "complete";
   const sellerLabel = listing.seller?.name ?? "A neighbor";
@@ -77,6 +78,8 @@ function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | nu
             images={listing.images}
             gameName={listing.gameName}
             gameImageFileId={listing.gameImageFileId}
+            isEditing={isOwner && isEditing}
+            onBusyChange={setAddingPhotos}
           />
         </div>
         <div class="min-w-0 lg:row-span-2">
@@ -86,6 +89,7 @@ function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | nu
           {isEditing ? (
             <ListingEditForm
               listing={listing}
+              addingPhotos={addingPhotos}
               onCancel={() => setIsEditing(false)}
               onSaved={() => setIsEditing(false)}
             />
