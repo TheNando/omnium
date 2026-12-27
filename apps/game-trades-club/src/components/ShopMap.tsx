@@ -4,6 +4,7 @@ import iconUrl from "leaflet/dist/images/marker-icon.png";
 import iconRetinaUrl from "leaflet/dist/images/marker-icon-2x.png";
 import shadowUrl from "leaflet/dist/images/marker-shadow.png";
 import "leaflet/dist/leaflet.css";
+import { cx } from "./ui";
 
 // Vite serves leaflet's marker images via the bundler; Leaflet's default loader
 // looks for them next to leaflet.css, so we override the icon URLs explicitly.
@@ -83,8 +84,13 @@ export function ShopMap({ points, className, zoom }: ShopMapProps) {
     }
   }, [points, zoom]);
 
+  // Leaflet's panes and controls use z-indexes up to 1000; `isolate` keeps them
+  // inside the map so they don't cover the header and its menus.
   return (
-    <div ref={containerRef} class={className ?? "h-64 w-full rounded-2xl border border-base-300"} />
+    <div
+      ref={containerRef}
+      class={cx("isolate", className ?? "h-64 w-full rounded-2xl border border-base-300")}
+    />
   );
 }
 
