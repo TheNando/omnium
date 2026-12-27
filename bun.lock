@@ -147,6 +147,7 @@
       "version": "0.0.0",
       "devDependencies": {
         "@types/node": "catalog:",
+        "appwrite-cli": "catalog:",
         "vite-plus": "catalog:",
       },
     },
@@ -164,6 +165,7 @@
     "@types/leaflet": "1.9.22",
     "@types/node": "26.6.6",
     "appwrite": "29.2.0",
+    "appwrite-cli": "28.11.0",
     "daisyui": "5.8.1",
     "happy-dom": "21.0.4",
     "leaflet": "1.9.4",
@@ -525,6 +527,20 @@
     "ansi-styles": ["ansi-styles@5.2.0", "", {}, "sha512-Cxwpt2SfTzTtXcfOlzGEee8O+c+MmUgGrNiBcXnuWxuFJHe6a5Hz7qwhwe5OgaSYI0IJvkLqWX1ASG+cJOkEiA=="],
 
     "appwrite": ["appwrite@29.2.0", "", { "dependencies": { "buffer": "6.0.3", "json-bigint": "1.0.0", "mqtt": "5.16.1" } }, "sha512-d/1BVbfAXd2LlIN+HYRncEvewnRb+JyjhNkba2u1YgTTo6L2gZtdxcHR/NEq+j2aYFa0afPr6oQaO0qFxCvBDQ=="],
+
+    "appwrite-cli": ["appwrite-cli@28.11.0", "", { "optionalDependencies": { "appwrite-cli-darwin-arm64": "28.11.0", "appwrite-cli-darwin-x64": "28.11.0", "appwrite-cli-linux-arm64": "28.11.0", "appwrite-cli-linux-x64": "28.11.0", "appwrite-cli-win-arm64": "28.11.0", "appwrite-cli-win-x64": "28.11.0" }, "bin": { "appwrite": "run.js" } }, "sha512-kiWgtdgs5ALyBOwcRZzP2LspRTiZGTa1VgDoqprvQtI0I38xAkakx9nB3WD6XoJXIdrqNB0NkUF+Zw/fcfDw0Q=="],
+
+    "appwrite-cli-darwin-arm64": ["appwrite-cli-darwin-arm64@28.11.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-/gNZgWsGKSukRVnnF3sEZyYybqr117LdvkVNq5Np8J0ngDlM0TOy9dnpMI6T1/7lbWbT5EwOMKp7vMw8YY3fLA=="],
+
+    "appwrite-cli-darwin-x64": ["appwrite-cli-darwin-x64@28.11.0", "", { "os": "darwin", "cpu": "x64" }, "sha512-EpcdBmqd9kydUZ5UE0DszCu8dqOhDyO1105rMhEo1f9++/5vNVxZG06JgVwe1R/xj76nVfWIFNecEcaG6VB8TQ=="],
+
+    "appwrite-cli-linux-arm64": ["appwrite-cli-linux-arm64@28.11.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-YMBdC9DGdRI1vHBfwTAikr17ZyjEj7zbrJpr+cLns0I7wG8rFtZSCAgnLwnjwhgVjzT+oZQyrIhY4duXboa2Fg=="],
+
+    "appwrite-cli-linux-x64": ["appwrite-cli-linux-x64@28.11.0", "", { "os": "linux", "cpu": "x64" }, "sha512-cejKeW7LGyq+2KUJ/pvKVvBjG4bWOFIRA18Me3wvvDdLcdLLeG9VS8ZbB8MSFQQ7M3GXvLOzFO0/epMKKOPIKg=="],
+
+    "appwrite-cli-win-arm64": ["appwrite-cli-win-arm64@28.11.0", "", { "os": "win32", "cpu": "arm64" }, "sha512-jBzPk+5rzamsrJKoN5xcR+aXMuHuILtSJuzaVyqbV+EdNX9Q88xbsHKnJyVb9AnQ0Ad2kzA/9OhF/sOTvd2KuA=="],
+
+    "appwrite-cli-win-x64": ["appwrite-cli-win-x64@28.11.0", "", { "os": "win32", "cpu": "x64" }, "sha512-6yxiDXEKCI4aUAETeWKvoo7/DsTOgqz04GQyyUCD5aygvnOuGHEC28PRItFJHyfG1CuBJY0rVE0Xwz3jEhCmpQ=="],
 
     "aria-query": ["aria-query@5.3.0", "", { "dependencies": { "dequal": "^2.0.3" } }, "sha512-b0P0sZPKtyu8HkeRAfCq0IfURZK+SuwMjY1UXGBU27wpAiTwQAIlq56IbIO+ytk/JjS1fMR14ee5WBBfKi5J6A=="],
 

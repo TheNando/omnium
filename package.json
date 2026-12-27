@@ -41,6 +41,7 @@
     "@types/leaflet": "1.9.22",
     "@types/node": "26.6.6",
     "appwrite": "29.2.0",
+    "appwrite-cli": "28.11.0",
     "daisyui": "5.8.1",
     "happy-dom": "21.0.4",
     "leaflet": "1.9.4",
