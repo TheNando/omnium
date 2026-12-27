@@ -1,5 +1,6 @@
 import type { Shop } from "@omnium/schemas";
 import { useShops } from "@omnium/query";
+import { type MapPin, PinMap } from "../../components/PinMap";
 import { Eyebrow } from "../../components/ui";
 
 /** Most pins drawn on the map preview. */
@@ -15,7 +16,6 @@ const LINK =
   "font-bold text-ink underline decoration-2 underline-offset-[3px] hover:text-flame-strong";
 
 type ShopSummary = Pick<Shop, "$id" | "name" | "city" | "state" | "latitude" | "longitude">;
-export type MapPin = { id: string; x: number; y: number };
 
 const scale = (value: number, min: number, max: number, [from, to]: readonly [number, number]) =>
   max === min ? (from + to) / 2 : from + ((value - min) / (max - min)) * (to - from);
@@ -61,14 +61,7 @@ export function PickupShopsCard() {
         Hand-offs happen at your local game store.
       </h2>
 
-      <div
-        aria-hidden="true"
-        class="map-grid relative h-[170px] overflow-hidden rounded-xl border-2 border-ink"
-      >
-        {pins.map((pin) => (
-          <Pin key={pin.id} pin={pin} size={pins.length > 1 ? 36 : 48} />
-        ))}
-      </div>
+      <PinMap pins={pins} class="h-[170px]" />
 
       {isPending ? (
         <p role="status" class="py-2.5 text-[15px] text-ink-muted">
@@ -112,24 +105,5 @@ export function PickupShopsCard() {
         and bring traders through your door.
       </p>
     </div>
-  );
-}
-
-/** Sun map pin: a teardrop with its tip at the pin's point. */
-function Pin({ pin, size }: { pin: MapPin; size: number }) {
-  // Rotated -45°, the square's corner (the tip) sits size/√2 below its center.
-  const tip = size / Math.SQRT2;
-  return (
-    <span
-      class="absolute grid -rotate-45 place-items-center rounded-[50%_50%_50%_0] border-2 border-ink bg-sun shadow-hard-sm"
-      style={{
-        width: `${size}px`,
-        height: `${size}px`,
-        left: `calc(${pin.x}% - ${size / 2}px)`,
-        top: `calc(${pin.y}% - ${tip + size / 2}px)`,
-      }}
-    >
-      <span class="size-[37%] rounded-full bg-ink" />
-    </span>
   );
 }
