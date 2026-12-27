@@ -536,6 +536,7 @@ export const gtcActionSchema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("deleteListing"), ...listingId }),
   z.object({ action: z.literal("addListingImage"), ...listingId, fileId: idSchema }),
+  z.object({ action: z.literal("removeListingImage"), ...listingId, imageId: idSchema }),
   z.object({
     action: z.literal("startConversation"),
     recipientId: idSchema,

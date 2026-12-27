@@ -1,7 +1,6 @@
 import {
   AppwriteException,
   Client,
-  ID,
   Permission,
   Query,
   Role,
@@ -44,6 +43,18 @@ export const hasStatus = (error: unknown, status: number): boolean =>
 
 export function createClient(endpoint: string, projectId: string, apiKey: string): Client {
   return new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
+}
+
+/** Tries again when another request was changing the same row. */
+async function retryConflicts<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run();
+    } catch (error) {
+      if (attempt === 5 || !hasStatus(error, 409)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 50));
+    }
+  }
 }
 
 const PAGE = 100;
@@ -233,32 +244,38 @@ export function createStore(client: Client): Store {
       db.deleteRow({ databaseId, tableId: GTC_TABLES.listings, rowId: listingId }).then(() => {}),
     reserveImageSlot: async (listingId, max) => {
       try {
-        await db.incrementRowColumn({
-          databaseId,
-          tableId: GTC_TABLES.listings,
-          rowId: listingId,
-          column: "imageCount",
-          value: 1,
-          max,
-        });
+        await retryConflicts(() =>
+          db.incrementRowColumn({
+            databaseId,
+            tableId: GTC_TABLES.listings,
+            rowId: listingId,
+            column: "imageCount",
+            value: 1,
+            max,
+          }),
+        );
         return true;
       } catch (error) {
-        if (error instanceof AppwriteException && (error.code === 400 || error.code === 409))
+        // Appwrite's error for passing `max`. Any other 400 is a mistake in the request.
+        if (error instanceof AppwriteException && error.type === "column_limit_exceeded")
           return false;
         throw error;
       }
     },
-    releaseImageSlot: (listingId) =>
-      db
-        .decrementRowColumn({
-          databaseId,
-          tableId: GTC_TABLES.listings,
-          rowId: listingId,
-          column: "imageCount",
-          value: 1,
-          min: 0,
-        })
-        .then(() => {}),
+    releaseImageSlot: async (listingId) => {
+      await orNull(
+        retryConflicts(() =>
+          db.decrementRowColumn({
+            databaseId,
+            tableId: GTC_TABLES.listings,
+            rowId: listingId,
+            column: "imageCount",
+            value: 1,
+            min: 0,
+          }),
+        ),
+      );
+    },
     refreshFilterOptions: async () => {
       const listings = await listAll(
         db,
@@ -304,15 +321,14 @@ export function createStore(client: Client): Store {
         ],
         listingImageSchema,
       ),
-    createListingImage: async (data) =>
-      listingImageSchema.parse(
-        await db.createRow({
-          databaseId,
-          tableId: GTC_TABLES.listingImages,
-          rowId: ID.unique(),
-          data,
-        }),
-      ),
+    createListingImage: (imageId, data) =>
+      db
+        .createRow({ databaseId, tableId: GTC_TABLES.listingImages, rowId: imageId, data })
+        .then(() => {}),
+    deleteListingImage: async (imageId) =>
+      (await orNull(
+        db.deleteRow({ databaseId, tableId: GTC_TABLES.listingImages, rowId: imageId }),
+      )) !== null,
     deleteListingImages: async (listingId) => {
       for (let batch = 0; batch < 20; batch++) {
         const { rows } = await db.deleteRows({

@@ -6,12 +6,15 @@ import { ConflictError, type Store, type Write } from "../src/store.ts";
 
 /** How the stand-in for Appwrite answers each request, by method and path. */
 let answers: Record<string, [status: number, body: object]>;
+/** Answers given first, in order, before the one in `answers`. */
+let firstAnswers: [status: number, body: object][];
 let requests: { route: string; body: unknown }[];
 let server: Server;
 let store: Store;
 
 beforeEach(async () => {
   requests = [];
+  firstAnswers = [];
   answers = {
     "POST /tablesdb/transactions": [201, { $id: "tx" }],
     "POST /tablesdb/transactions/tx/operations": [201, { $id: "tx" }],
@@ -22,7 +25,8 @@ beforeEach(async () => {
     for await (const chunk of req) text += String(chunk);
     const route = `${req.method} ${req.url!.replace("/v1", "")}`;
     requests.push({ route, body: text ? JSON.parse(text) : null });
-    const [status, body] = answers[route] ?? [404, { message: `No answer for ${route}` }];
+    const [status, body] = firstAnswers.shift() ??
+      answers[route] ?? [404, { message: `No answer for ${route}` }];
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -117,4 +121,46 @@ test("changing a row that is gone is a conflict; other staging errors are not", 
 test("refuses more than 100 writes before sending anything", async () => {
   await expect(store.commit(Array.from({ length: 101 }, () => writes[1]!))).rejects.toThrow("101");
   expect(requests).toEqual([]);
+});
+
+const slot = "PATCH /tablesdb/gtc/tables/listings/rows/l1/imageCount";
+const refusal = (code: number, type: string): [number, object] => [
+  code,
+  { message: type, code, type },
+];
+
+test("a slot is only reported full for Appwrite's limit error", async () => {
+  answers[`${slot}/increment`] = [200, { $id: "l1" }];
+  expect(await store.reserveImageSlot("l1", 3)).toBe(true);
+  expect(requests[0]!.body).toEqual({ value: 1, max: 3 });
+  answers[`${slot}/increment`] = refusal(400, "column_limit_exceeded");
+  expect(await store.reserveImageSlot("l1", 3)).toBe(false);
+  answers[`${slot}/increment`] = refusal(400, "general_argument_invalid");
+  await expect(store.reserveImageSlot("l1", 3)).rejects.toThrow("general_argument_invalid");
+});
+
+test("taking or freeing a slot tries again when the row was busy", async () => {
+  const busy = refusal(409, "row_update_conflict");
+  answers[`${slot}/increment`] = [200, { $id: "l1" }];
+  answers[`${slot}/decrement`] = [200, { $id: "l1" }];
+  firstAnswers = [busy, busy];
+  expect(await store.reserveImageSlot("l1", 3)).toBe(true);
+  firstAnswers = [busy];
+  await store.releaseImageSlot("l1");
+  expect(requests).toHaveLength(5);
+  answers[`${slot}/increment`] = busy;
+  await expect(store.reserveImageSlot("l1", 3)).rejects.toThrow("row_update_conflict");
+});
+
+test("freeing a slot of a deleted listing is fine", async () => {
+  answers[`${slot}/decrement`] = refusal(404, "row_not_found");
+  await store.releaseImageSlot("l1");
+});
+
+test("deleting an image row says whether it was still there", async () => {
+  const route = "DELETE /tablesdb/gtc/tables/listingImages/rows/i1";
+  answers[route] = [200, {}];
+  expect(await store.deleteListingImage("i1")).toBe(true);
+  answers[route] = refusal(404, "row_not_found");
+  expect(await store.deleteListingImage("i1")).toBe(false);
 });

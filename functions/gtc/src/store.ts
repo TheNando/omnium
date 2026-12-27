@@ -73,12 +73,16 @@ export interface Store {
   deleteListing(listingId: string): Promise<void>;
   /** Atomically adds one to `imageCount` unless it would pass `max`; false when full. */
   reserveImageSlot(listingId: string, max: number): Promise<boolean>;
+  /** Atomically takes one off `imageCount`, never below 0. Fine if the listing is gone. */
   releaseImageSlot(listingId: string): Promise<void>;
   /** Rebuilds the cached category/mechanic filter options from all listings. */
   refreshFilterOptions(): Promise<void>;
 
+  /** Oldest first. The first one is the cover. */
   listListingImages(listingId: string): Promise<ListingImage[]>;
-  createListingImage(data: Data<ListingImage>): Promise<ListingImage>;
+  createListingImage(imageId: string, data: Data<ListingImage>): Promise<void>;
+  /** False when it was already gone, so only one of two requests frees its slot. */
+  deleteListingImage(imageId: string): Promise<boolean>;
   deleteListingImages(listingId: string): Promise<void>;
 
   getFile(fileId: string): Promise<FileInfo | null>;

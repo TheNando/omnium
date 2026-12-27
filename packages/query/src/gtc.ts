@@ -233,14 +233,25 @@ export function useGtcAction() {
 /** Uploads an image to Storage, then attaches it through the Function (which enforces the limit). */
 export function useAddListingImage() {
   const action = useGtcAction();
+  const queryClient = useQueryClient();
   const userId = useViewerId();
   return useMutation({
     mutationFn: async ({ listingId, file }: { listingId: string; file: File }) => {
       if (!userId)
         throw new GtcActionError("You must sign in before uploading images.", "unauthorized");
       const fileId = await gtc.uploadListingImage(file, userId);
-      return action.mutateAsync({ action: "addListingImage", listingId, fileId });
+      try {
+        return await action.mutateAsync({ action: "addListingImage", listingId, fileId });
+      } catch (error) {
+        // In case the Function never got to it. Once a photo is attached, only the Function can
+        // delete its file, so this can't break one that was added after all.
+        await gtc.deleteUploadedImage(fileId).catch(() => {});
+        throw error;
+      }
     },
+    // Waits for the listing, so the photo is there by the time this is done.
+    onSuccess: (_id, { listingId }) =>
+      queryClient.invalidateQueries({ queryKey: gtcKeys.listing(listingId) }),
   });
 }
 

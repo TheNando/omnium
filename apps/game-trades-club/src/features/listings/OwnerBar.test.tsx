@@ -296,6 +296,7 @@ describe("<ListingEditForm />", () => {
   const form = (more: object = {}) => (
     <ListingEditForm
       listing={{ ...listing, description: "Old", preferredShop: null, ...more } as never}
+      addingPhotos={false}
       onCancel={vi.fn()}
       onSaved={onSaved}
     />

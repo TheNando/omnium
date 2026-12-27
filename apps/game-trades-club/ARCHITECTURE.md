@@ -146,6 +146,9 @@ sequenceDiagram
   end
 ```
 
+Owners can also add photos from the edit form, and remove them with `removeListingImage`. That makes the
+next photo the cover, then deletes the row, frees the slot and deletes the file.
+
 ## 6. Messaging and unread state
 
 ```mermaid
