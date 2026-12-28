@@ -417,11 +417,24 @@ export function useSetBggUsername() {
 
 /** The games marked For Trade in the signed-in member's BGG collection. */
 export function useBggTrades({ enabled = true } = {}) {
+  const queryClient = useQueryClient();
   const userId = useViewerId();
   return useQuery({
     queryKey: gtcKeys.bggTrades(userId),
-    queryFn: async (): Promise<BggTradeItem[]> =>
-      (await runOrThrow({ action: "listBggTrades" })).trades ?? [],
+    queryFn: async (): Promise<BggTradeItem[]> => {
+      try {
+        return (await runOrThrow({ action: "listBggTrades" })).trades ?? [];
+      } catch (error) {
+        // The account may have been changed or unlinked in another tab or on another device.
+        if (
+          error instanceof GtcActionError &&
+          (error.kind === "conflict" || error.kind === "not_found")
+        ) {
+          void queryClient.invalidateQueries({ queryKey: gtcKeys.bggAccount(userId) });
+        }
+        throw error;
+      }
+    },
     enabled: enabled && userId !== null,
     retry: false,
     refetchOnWindowFocus: false,

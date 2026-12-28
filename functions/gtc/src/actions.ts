@@ -564,6 +564,7 @@ async function ensureProfile({ store }: Deps, userId: string): Promise<GtcAction
 
 /** Collection counts are refetched at most this often, however often the profile is opened. */
 export const BGG_REFRESH_INTERVAL_MS = 60 * 1000;
+const NOT_LINKED = "Link your BoardGameGeek account first.";
 
 /** Fetches a collection, turning BGG's answers into results the member can act on. */
 async function loadCollection(deps: Deps, username: string): Promise<CollectionItem[] | Failure> {
@@ -577,13 +578,10 @@ async function loadCollection(deps: Deps, username: string): Promise<CollectionI
   }
 }
 
-async function saveCounts(deps: Deps, userId: string, username: string, items: CollectionItem[]) {
-  await deps.store.upsertBggAccount(userId, {
-    username,
-    ...summarize(items),
-    syncedAt: deps.now().toISOString(),
-  });
-}
+const countsOf = (deps: Deps, items: CollectionItem[]) => ({
+  ...summarize(items),
+  syncedAt: deps.now().toISOString(),
+});
 
 async function setBggUsername(
   deps: Deps,
@@ -596,27 +594,34 @@ async function setBggUsername(
   }
   const items = await loadCollection(deps, username);
   if (!Array.isArray(items)) return items;
-  await saveCounts(deps, userId, username, items);
+  await deps.store.upsertBggAccount(userId, { username, ...countsOf(deps, items) });
   return done(userId);
 }
 
 async function refreshBggCollection(deps: Deps, userId: string): Promise<GtcActionResult> {
   const account = await deps.store.getBggAccount(userId);
-  if (!account) return fail("not_found", "Link your BoardGameGeek account first.");
+  if (!account) return fail("not_found", NOT_LINKED);
   const syncedAt = account.syncedAt ? new Date(account.syncedAt).getTime() : 0;
   if (deps.now().getTime() - syncedAt < BGG_REFRESH_INTERVAL_MS) return done(userId);
   const items = await loadCollection(deps, account.username);
   if (!Array.isArray(items)) return items;
-  await saveCounts(deps, userId, account.username, items);
+  // Not saved when they linked another account or unlinked meanwhile. That isn't a failure: there
+  // is nothing left to refresh, and the app reloads the link after a success.
+  await deps.store.updateBggCounts(userId, account.username, countsOf(deps, items));
   return done(userId);
 }
 
 async function listBggTrades(deps: Deps, userId: string): Promise<GtcActionResult> {
   const account = await deps.store.getBggAccount(userId);
-  if (!account) return fail("not_found", "Link your BoardGameGeek account first.");
+  if (!account) return fail("not_found", NOT_LINKED);
   const items = await loadCollection(deps, account.username);
   if (!Array.isArray(items)) return items;
-  await saveCounts(deps, userId, account.username, items);
+  if (!(await deps.store.updateBggCounts(userId, account.username, countsOf(deps, items)))) {
+    // These are no longer the member's games, so don't offer them for listing.
+    return (await deps.store.getBggAccount(userId))
+      ? fail("conflict", "Your linked BoardGameGeek account changed. Try again to get its games.")
+      : fail("not_found", NOT_LINKED);
+  }
   const listed = await deps.store.listActiveListingIds(userId);
   const trades = tradeItems(items)
     .map((item) => ({

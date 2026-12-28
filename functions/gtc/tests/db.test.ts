@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { Query } from "node-appwrite";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { createClient, createStore } from "../src/db.ts";
 import { ConflictError, type Store, type Write } from "../src/store.ts";
@@ -163,4 +164,22 @@ test("deleting an image row says whether it was still there", async () => {
   expect(await store.deleteListingImage("i1")).toBe(true);
   answers[route] = refusal(404, "row_not_found");
   expect(await store.deleteListingImage("i1")).toBe(false);
+});
+
+test("BGG counts are only saved for the account they came from", async () => {
+  const route = "PATCH /tablesdb/gtc/tables/bggAccounts/rows";
+  const counts = { ownedCount: 4, forTradeCount: 3, syncedAt: "2026-06-01T00:00:00.000Z" };
+  answers[route] = [200, { total: 1, rows: [{ $id: "alice" }] }];
+  expect(await store.updateBggCounts("alice", "jane", counts)).toBe(true);
+  expect(requests).toEqual([
+    {
+      route,
+      body: {
+        data: counts,
+        queries: [Query.equal("$id", ["alice"]), Query.equal("username", ["jane"])],
+      },
+    },
+  ]);
+  answers[route] = [200, { total: 0, rows: [] }];
+  expect(await store.updateBggCounts("alice", "jane", counts)).toBe(false);
 });

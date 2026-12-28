@@ -93,6 +93,8 @@ function listProblem(error: Error): { title: string; text: string } {
       text: `${error.message} You can change it above.`,
     };
   }
+  // BGG is still preparing the collection, or another account was linked meanwhile.
+  if (error.kind === "conflict") return { title: "Your games aren't ready", text: error.message };
   return {
     title: "BoardGameGeek didn't answer",
     text: "Your account is still linked. Wait a minute, then try again.",

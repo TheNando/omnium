@@ -213,7 +213,7 @@ describe("getting the list", () => {
   });
 
   test("Try again does too, and focus follows", async () => {
-    listAnswers = [refuse("internal"), refuse("conflict"), games(TRADES)];
+    listAnswers = [refuse("internal"), refuse("internal"), games(TRADES)];
     renderPage();
     const first = await heading("BoardGameGeek didn't answer");
     expect(document.activeElement).not.toBe(first);
@@ -223,6 +223,30 @@ describe("getting the list", () => {
     await expectFocus(() => screen.getByRole("heading", { name: "BoardGameGeek didn't answer" }));
     press("Try again");
     await screen.findByLabelText("List Acquire");
+  });
+
+  test("shows the account that was linked elsewhere meanwhile, and gets its games", async () => {
+    let answer!: (result: object) => void;
+    run.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    renderPage();
+    await heading("Getting your For Trade games");
+    linked = "sam";
+    answer(refuse("conflict", "Your linked BoardGameGeek account changed."));
+    await heading("Your games aren't ready");
+    expect(screen.getByText("Your linked BoardGameGeek account changed.")).toBeTruthy();
+    await screen.findByText("sam");
+    press("Try again");
+    await screen.findByLabelText("List Acquire");
+  });
+
+  test("asks for an account when it was unlinked elsewhere meanwhile", async () => {
+    let answer!: (result: object) => void;
+    run.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    renderPage();
+    await heading("Getting your For Trade games");
+    linked = null;
+    answer(refuse("not_found", "Link your BoardGameGeek account first."));
+    await heading("Link your BoardGameGeek account");
   });
 
   test("a check that fails after an empty list says so", async () => {
