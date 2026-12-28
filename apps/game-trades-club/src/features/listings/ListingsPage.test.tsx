@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { LocationProvider } from "preact-iso";
 
 const refetch = vi.fn();
 let query: { data: unknown; isPending: boolean; isError: boolean };
@@ -13,7 +14,9 @@ vi.mock("@omnium/appwrite", () => ({
   },
 }));
 vi.mock("@omnium/query", () => ({
-  useMe: () => ({ data: null }),
+  useMe: () => ({ data: me }),
+  useAddListingImage: () => ({}),
+  useShops: () => ({ data: [] }),
   useListing: () => ({ ...query, refetch }),
   useGtcAction: () => ({ mutateAsync: vi.fn() }),
   useListingThreads: () => ({ isPending: true }),
@@ -24,6 +27,8 @@ vi.mock("@omnium/query", () => ({
     data: { categories: [{ id: 1, name: "Card Game" }], mechanics: [] },
   }),
 }));
+
+let me: { id: string } | null = null;
 
 const { ListingsPage } = await import("./ListingsPage");
 
@@ -88,6 +93,28 @@ describe("<ListingsPage />", () => {
     show({ isError: true });
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  test("a link can open it for editing, for the owner only", async () => {
+    history.replaceState(null, "", "/listings/l1?edit");
+    query = { data: listing, isPending: false, isError: false };
+    const page = (
+      <LocationProvider>
+        <ListingsPage id="l1" />
+      </LocationProvider>
+    );
+    render(page);
+    expect(screen.queryByText("Add photo")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    cleanup();
+
+    me = { id: "u1" };
+    render(page);
+    expect(screen.getByText("Add photo")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByText("Add photo")).toBeNull());
+    expect(location.pathname + location.search).toBe("/listings/l1");
+    me = null;
   });
 
   test("announces loading", () => {

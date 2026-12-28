@@ -215,7 +215,7 @@ export function createStore(client: Client): Store {
         .then(() => {}),
 
     getListing: (listingId) => get(GTC_TABLES.listings, listingId, listingSchema),
-    listActiveListingGameIds: async (userId) => {
+    listActiveListingIds: async (userId) => {
       const rows = await listAll(
         db,
         GTC_TABLES.listings,
@@ -226,7 +226,7 @@ export function createStore(client: Client): Store {
         ],
         listingSchema.pick({ $id: true, gameId: true }),
       );
-      return new Set(rows.map((row) => row.gameId));
+      return new Map(rows.map((row) => [row.gameId, row.$id]));
     },
     createListing: (listingId, data) =>
       db

@@ -300,6 +300,8 @@ export const bggTradeItemSchema = z.object({
   comment: nStr,
   /** The member already has an open or pending listing for this game. */
   alreadyListed: z.boolean(),
+  /** That listing's id. Absent from Functions deployed before it was added. */
+  listingId: nStr.optional(),
 });
 export type BggTradeItem = z.infer<typeof bggTradeItemSchema>;
 

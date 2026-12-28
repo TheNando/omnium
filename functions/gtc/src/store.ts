@@ -66,8 +66,8 @@ export interface Store {
   clearPreferredShop(shopId: string): Promise<void>;
 
   getListing(listingId: string): Promise<Listing | null>;
-  /** Game ids of the member's open and pending listings. */
-  listActiveListingGameIds(userId: string): Promise<Set<string>>;
+  /** The member's open and pending listings: listing ids by game id. */
+  listActiveListingIds(userId: string): Promise<Map<string, string>>;
   createListing(listingId: string, data: Data<Listing>): Promise<void>;
   updateListing(listingId: string, data: Partial<Data<Listing>>): Promise<void>;
   deleteListing(listingId: string): Promise<void>;

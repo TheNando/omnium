@@ -1,7 +1,7 @@
 import { type GtcUser, type ListingDetail } from "@omnium/appwrite";
 import { useListing, useMe } from "@omnium/query";
 import { useLocation } from "preact-iso";
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { AboutGame } from "./AboutGame";
@@ -34,17 +34,31 @@ export function ListingsPage({ id }: { id?: string }) {
 }
 
 function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | null }) {
-  const [editRequested, setIsEditing] = useState(false);
+  const { query, route } = useLocation();
+  // "Add photos" after an import links straight to editing.
+  const linkedToEdit = "edit" in (query ?? {});
+  const [editRequested, setIsEditing] = useState(linkedToEdit);
   const [addingPhotos, setAddingPhotos] = useState(false);
   // A traded listing has nothing left to edit, even when the trade came from another tab.
-  const isEditing = editRequested && listing.status !== "complete";
-  const sellerLabel = listing.seller?.name ?? "A neighbor";
   const isOwner = me !== null && me.id === listing.userId;
+  const isEditing = isOwner && editRequested && listing.status !== "complete";
+  const sellerLabel = listing.seller?.name ?? "A neighbor";
   const wide = useMediaQuery("(min-width: 768px)");
   // In the address, so the phone's back button returns to the list.
-  const threadId = useLocation().query?.["thread"] ?? null;
+  const threadId = query?.["thread"] ?? null;
   const lastThreadId = useRef<string | null>(null);
   if (threadId) lastThreadId.current = threadId;
+
+  const photosRef = useRef<HTMLDivElement>(null);
+  // The offers can push the photos off the screen, and those are what the link was for.
+  useEffect(() => {
+    if (linkedToEdit && isEditing) photosRef.current?.scrollIntoView();
+  }, []);
+  const stopEditing = () => {
+    setIsEditing(false);
+    // So that reloading doesn't open the form again.
+    if (linkedToEdit) route(`/listings/${listing.$id}`, true);
+  };
 
   if (isOwner && !wide && threadId) {
     return <ThreadScreen listing={listing} meId={me.id} threadId={threadId} />;
@@ -72,13 +86,13 @@ function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | nu
       ) : null}
       {/* DOM order is the mobile order: pictures, summary, then the details. */}
       <div class={COLUMNS}>
-        <div class="min-w-0">
+        <div ref={photosRef} class="min-w-0 scroll-mt-24">
           <ListingGallery
             listingId={listing.$id}
             images={listing.images}
             gameName={listing.gameName}
             gameImageFileId={listing.gameImageFileId}
-            isEditing={isOwner && isEditing}
+            isEditing={isEditing}
             onBusyChange={setAddingPhotos}
           />
         </div>
@@ -90,8 +104,8 @@ function ListingView({ listing, me }: { listing: ListingDetail; me: GtcUser | nu
             <ListingEditForm
               listing={listing}
               addingPhotos={addingPhotos}
-              onCancel={() => setIsEditing(false)}
-              onSaved={() => setIsEditing(false)}
+              onCancel={stopEditing}
+              onSaved={stopEditing}
             />
           ) : (
             <section class="rounded-2xl border-2 border-ink bg-surface p-6 shadow-hard">

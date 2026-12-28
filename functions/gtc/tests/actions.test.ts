@@ -609,7 +609,7 @@ describe("BoardGameGeek collection", () => {
   test("listBggTrades returns each For Trade game once and flags listed ones", async () => {
     expect(await run({ action: "listBggTrades" }, "alice")).toMatchObject({ error: "not_found" });
     await run({ action: "setBggUsername", username: "jane" }, "alice");
-    await createAliceListing();
+    const listingId = await createAliceListing();
     const result = await run({ action: "listBggTrades" }, "alice");
     expect(result).toEqual({
       ok: true,
@@ -622,6 +622,7 @@ describe("BoardGameGeek collection", () => {
           imageUrl: null,
           comment: null,
           alreadyListed: false,
+          listingId: null,
         },
         {
           gameId: "13",
@@ -630,6 +631,7 @@ describe("BoardGameGeek collection", () => {
           imageUrl: null,
           comment: "Like new",
           alreadyListed: true,
+          listingId,
         },
       ],
     });
