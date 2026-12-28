@@ -258,6 +258,8 @@ flowchart TD
   H["/ Home"] --> BR["/browse"]
   BR --> LD["/listings/:id"]
   LD --> UP["/users/:id"]
+  UP -->|own profile| UO["/users/:id/offers"]
+  UO -->|open an offer| IN
   UP -->|own profile| UB["/users/:id/bgg"]
   UB -->|BGG linked| BI["/import/bgg"]
   LD -->|Message seller| IN["/inbox/:id"]

@@ -1,4 +1,4 @@
-import type { ListingThread } from "@omnium/appwrite";
+import type { InboxThread, ListingThread } from "@omnium/appwrite";
 import {
   conversationOffer,
   currentOfferState,
@@ -22,6 +22,10 @@ export function standing(thread: Conversation, listing: KnownListing, meId: stri
   const state = currentOfferState(offer, status, new Date());
   return { offer, state, isMyTurn: state === "live" && offerTurn(thread, offer) === meId };
 }
+
+/** Whether an offer in this thread waits for the reader's answer. */
+export const isMyTurn = (thread: InboxThread, meId: string) =>
+  standing(thread, thread.listing, meId)?.isMyTurn ?? false;
 
 const STATE_PILLS: Record<OfferState, { label: string; color: string }> = {
   live: { label: "Waiting", color: "bg-line" },

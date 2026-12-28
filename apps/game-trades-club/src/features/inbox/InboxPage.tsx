@@ -9,8 +9,9 @@ import { signInHref } from "../../lib/signIn";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { BackLink, PAGE } from "../listings/ListingStates";
+import { isMyTurn } from "../threads/standing";
 import { Thread } from "../threads/Thread";
-import { ConversationList, isMyTurn } from "./ConversationList";
+import { ConversationList } from "./ConversationList";
 import { ConversationListing } from "./ConversationListing";
 
 /** The member's conversations across all listings, with the open one beside or instead of the list. */

@@ -21,6 +21,7 @@ const gtc = {
   })),
   listListings: vi.fn(async () => listings),
   listConversations: vi.fn(async () => [] as unknown[]),
+  listInboxThreads: vi.fn(async () => []),
   subscribeToConversations: () => () => {},
   setDisplayName: vi.fn(async (name: string) => {
     savedName = name;

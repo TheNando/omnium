@@ -553,21 +553,22 @@ export const listConversations = (userId: string): Promise<ConversationItem[]> =
 export type ListingThread = ConversationItem & {
   /** The amount a live offer replaced; null when it is the first one, or no longer live. */
   offerPreviousAmount: number | null;
+  /** The message that recorded the offer's current version: when it got there, and who did it. */
+  offerMessage: Message | null;
 };
 
-/** Adds the previous amounts, which are only on the messages that made the offers. */
-async function withPreviousAmounts(threads: ConversationItem[]): Promise<ListingThread[]> {
+/** Adds each offer's newest message, which holds what the conversation has no copy of. */
+async function withOfferMessages(threads: ConversationItem[]): Promise<ListingThread[]> {
   const offerIds = threads.flatMap((thread) =>
-    thread.offerState === "live" && thread.offerVersion != null
-      ? [offerMessageId(thread.$id, thread.offerVersion)]
-      : [],
+    thread.offerVersion != null ? [offerMessageId(thread.$id, thread.offerVersion)] : [],
   );
-  const entries = await listRowsById(GTC_TABLES.messages, offerIds, messageSchema);
-  const previous = new Map(entries.map((m) => [m.conversationId, m.offerPreviousAmount ?? null]));
-  return threads.map((thread) => ({
-    ...thread,
-    offerPreviousAmount: previous.get(thread.$id) ?? null,
-  }));
+  const messages = await listRowsById(GTC_TABLES.messages, offerIds, messageSchema);
+  const newest = new Map(messages.map((message) => [message.conversationId, message]));
+  return threads.map((thread) => {
+    const offerMessage = newest.get(thread.$id) ?? null;
+    const previous = thread.offerState === "live" ? offerMessage?.offerPreviousAmount : null;
+    return { ...thread, offerPreviousAmount: previous ?? null, offerMessage };
+  });
 }
 
 /**
@@ -578,9 +579,7 @@ export async function listListingThreads(
   listingId: string,
   userId: string,
 ): Promise<ListingThread[]> {
-  return withPreviousAmounts(
-    await queryConversations(userId, Query.equal("listingId", [listingId])),
-  );
+  return withOfferMessages(await queryConversations(userId, Query.equal("listingId", [listingId])));
 }
 
 export type InboxThread = ListingThread & {
@@ -593,7 +592,7 @@ export async function listInboxThreads(userId: string): Promise<InboxThread[]> {
   const conversations = await listConversations(userId);
   const listingIds = conversations.flatMap((c) => (c.listingId ? [c.listingId] : []));
   const [threads, listings] = await Promise.all([
-    withPreviousAmounts(conversations),
+    withOfferMessages(conversations),
     listRowsById(GTC_TABLES.listings, listingIds, listingSchema).catch(() => null),
   ]);
   const byId = new Map(listings?.map((listing) => [listing.$id, listing]));

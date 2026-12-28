@@ -1,16 +1,20 @@
 import type { ComponentType } from "preact";
 import { cx } from "../../components/ui";
 import { BggSection } from "./BggSection";
+import { OffersTab, WaitingCount } from "./OffersTab";
 
 type PrivateTab = {
   /** Last part of the tab's URL: `/users/:id/<slug>`. */
   slug: string;
   label: string;
   Content: ComponentType;
+  /** Shown after the label, for what needs the member's attention. */
+  Badge?: ComponentType;
 };
 
 /** Tabs after Listings that only the member sees. Adding one here gives it a tab and a URL. */
 export const PRIVATE_TABS: PrivateTab[] = [
+  { slug: "offers", label: "Offers and deals", Content: OffersTab, Badge: WaitingCount },
   { slug: "bgg", label: "BoardGameGeek", Content: BggSection },
 ];
 
@@ -25,10 +29,13 @@ type Props = {
 
 /** The member's own tabs, on the bottom edge of the profile band. */
 export function ProfileTabs({ userId, current }: Props) {
-  const tabs = [{ slug: undefined, label: "Listings" }, ...PRIVATE_TABS];
+  const tabs: (Pick<PrivateTab, "label" | "Badge"> & { slug?: string })[] = [
+    { label: "Listings" },
+    ...PRIVATE_TABS,
+  ];
   return (
     <nav aria-label="Your profile" class="grid grid-cols-2 gap-2 pb-4 sm:flex sm:pb-0">
-      {tabs.map(({ slug, label }) => (
+      {tabs.map(({ slug, label, Badge }) => (
         <a
           key={label}
           href={slug ? `/users/${userId}/${slug}` : `/users/${userId}`}
@@ -41,6 +48,7 @@ export function ProfileTabs({ userId, current }: Props) {
           )}
         >
           {label}
+          {Badge ? <Badge /> : null}
         </a>
       ))}
     </nav>

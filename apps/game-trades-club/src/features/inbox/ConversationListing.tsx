@@ -1,7 +1,7 @@
-import { gtc, type InboxThread, type ListingDetail } from "@omnium/appwrite";
+import type { InboxThread, ListingDetail } from "@omnium/appwrite";
 import type { ListingStatus } from "@omnium/schemas";
-import { coverColor } from "../../components/ListingCard";
-import { Badge, Button, cx } from "../../components/ui";
+import { ListingThumb } from "../../components/ListingThumb";
+import { Badge, Button } from "../../components/ui";
 import { firstName, formatCondition, priceLabel } from "../../lib/format";
 import { standing } from "../threads/standing";
 
@@ -45,7 +45,7 @@ export function ConversationListing({ thread, listing, meId, onRetry }: Props) {
       aria-label="Listing"
       class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border-2 border-ink bg-surface p-3 md:p-4"
     >
-      <Cover listing={listing} name={name} />
+      <ListingThumb listing={listing} name={name} class="size-[68px] rounded-[10px] text-4xl" />
       <div class="min-w-0 flex-[1_1_180px]">
         <p class="m-0 text-sm font-semibold text-ink-muted">{who}</p>
         <h2 class="font-display mt-0.5 mb-0 text-2xl leading-[1.15] font-extrabold break-words">
@@ -81,28 +81,5 @@ export function ConversationListing({ thread, listing, meId, onRetry }: Props) {
         </Button>
       ) : null}
     </section>
-  );
-}
-
-function Cover({ listing, name }: { listing: ListingDetail | null | undefined; name: string }) {
-  const imageUrl = listing?.coverImageId
-    ? gtc.listingThumbUrl(listing.coverImageId)
-    : listing?.gameImageFileId
-      ? gtc.gameThumbUrl(listing.gameImageFileId)
-      : null;
-  return (
-    <span
-      aria-hidden="true"
-      class={cx(
-        "font-display grid size-[68px] shrink-0 place-items-center overflow-hidden rounded-[10px] border-2 border-ink text-4xl font-extrabold",
-        listing ? coverColor(listing.$id) : "bg-line text-ink",
-      )}
-    >
-      {imageUrl ? (
-        <img src={imageUrl} alt="" class="size-full bg-paper object-contain" />
-      ) : (
-        (Array.from(name.trim())[0]?.toUpperCase() ?? "?")
-      )}
-    </span>
   );
 }

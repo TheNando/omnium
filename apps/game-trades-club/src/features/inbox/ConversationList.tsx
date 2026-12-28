@@ -4,11 +4,8 @@ import { useId } from "preact/hooks";
 import { Avatar } from "../../components/Avatar";
 import { cx } from "../../components/ui";
 import { formatDay, formatTime } from "../../lib/format";
-import { offerSummary, standing } from "../threads/standing";
-
-/** Whether an offer in this thread waits for the reader's answer. */
-export const isMyTurn = (thread: InboxThread, meId: string) =>
-  standing(thread, thread.listing, meId)?.isMyTurn ?? false;
+import { OfferPill } from "../threads/OfferPill";
+import { isMyTurn, offerSummary } from "../threads/standing";
 
 type ListProps = { threads: InboxThread[]; meId: string; openId: string | undefined };
 
@@ -45,9 +42,6 @@ function Group({ title, children }: { title: string; children: preact.ComponentC
   );
 }
 
-const PILL =
-  "shrink-0 rounded-full border-2 border-ink px-2.5 py-0.5 text-[13px] leading-[1.2] font-bold text-ink";
-
 function Row({ thread, meId, isOpen }: { thread: InboxThread; meId: string; isOpen: boolean }) {
   const name = thread.otherUser?.name?.trim() || "A neighbor";
   const offer = offerSummary(thread, thread.listing, meId);
@@ -77,9 +71,7 @@ function Row({ thread, meId, isOpen }: { thread: InboxThread; meId: string; isOp
                 New
               </span>
             ) : null}
-            {offer ? (
-              <span class={cx(PILL, "ml-auto", offer.pill.color)}>{offer.pill.label}</span>
-            ) : null}
+            {offer ? <OfferPill pill={offer.pill} /> : null}
           </span>
           {about ? (
             <span class="mt-[3px] block text-sm leading-[1.4] font-semibold break-words">
