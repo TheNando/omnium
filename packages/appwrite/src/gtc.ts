@@ -110,11 +110,29 @@ export async function verifySignInCode(userId: string, code: string): Promise<vo
   profileEnsured = undefined;
 }
 
-/** Sets the signed-in member's display name and copies it onto their public profile. */
+/**
+ * Sets the signed-in member's display name and copies it onto their public profile. Throws an
+ * error with a message to show if either step fails; saving again repeats both.
+ */
 export async function setDisplayName(name: string): Promise<void> {
-  await appwrite().account.updateName({ name: displayNameSchema.parse(name) });
-  profileEnsured = runGtcAction({ action: "ensureProfile" });
-  await profileEnsured;
+  let result: GtcActionResult;
+  try {
+    await appwrite().account.updateName({ name: displayNameSchema.parse(name) });
+    // If the copy fails, the next `getCurrentUser` tries it again.
+    profileEnsured = undefined;
+    result = await runGtcAction({ action: "ensureProfile" });
+  } catch (cause) {
+    const code = cause instanceof AppwriteException ? cause.code : 0;
+    const message =
+      code === 401
+        ? "You're signed out. Sign in again to change your name."
+        : code === 429
+          ? "Too many attempts. Wait a few minutes and try again."
+          : "Your name didn't save. Check your connection and try again.";
+    throw new Error(message, { cause });
+  }
+  if (!result.ok) throw new Error(`Your name didn't save. ${result.message}`);
+  profileEnsured = Promise.resolve();
 }
 
 export async function signOut(): Promise<void> {

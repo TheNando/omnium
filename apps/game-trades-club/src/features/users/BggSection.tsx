@@ -7,8 +7,8 @@ export const bggCollectionUrl = (username: string) =>
   `https://boardgamegeek.com/collection/user/${encodeURIComponent(username)}`;
 
 /**
- * The signed-in member's BoardGameGeek link, shown only on their own profile. Opening the
- * profile refreshes the collection counts from BGG once.
+ * The signed-in member's BoardGameGeek link, a private tab on their own profile. Opening the
+ * tab refreshes the collection counts from BGG once.
  */
 export function BggSection() {
   const accountQuery = useBggAccount();

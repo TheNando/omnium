@@ -48,7 +48,7 @@ export function App() {
             <Route path="/listings/:id" component={ListingsPage} />
             <Route path="/inbox" component={InboxPage} />
             <Route path="/inbox/:id" component={InboxPage} />
-            <Route path="/users/:id" component={UsersPage} />
+            <Route path="/users/:id/:tab?" component={UsersPage} />
             <Route path="/add-listing" component={AddListingPage} />
             <Route path="/import/bgg" component={BggImportPage} />
             <Route path="/shops" component={ShopsPage} />
