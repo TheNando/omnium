@@ -113,6 +113,10 @@ describe("<ListingCard />", () => {
     renderCard({ status: "pending" }, { unread: true });
     expect(screen.getByText("Pending")).toBeTruthy();
     expect(screen.getByTitle("Unread messages").textContent).toBe("Unread");
+    cleanup();
+
+    renderCard({ status: "complete" });
+    expect(screen.getByText("Traded")).toBeTruthy();
   });
 
   test("cycles the cover color by index", () => {

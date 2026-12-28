@@ -81,13 +81,9 @@ export function useListing(id: string) {
   });
 }
 
-export function useProfile(id: string) {
-  const viewerId = useViewerId();
-  return useQuery({
-    queryKey: [...gtcKeys.profile(id), viewerId],
-    queryFn: () => gtc.getUserProfile(id),
-  });
-}
+/** A member's public profile, or null when there is no such member. */
+export const useProfile = (id: string) =>
+  useQuery({ queryKey: gtcKeys.profile(id), queryFn: () => gtc.getProfile(id), enabled: !!id });
 
 export const useGames = (q: string) =>
   useQuery({

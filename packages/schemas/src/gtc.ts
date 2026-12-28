@@ -66,7 +66,7 @@ export type ListingStatus = z.infer<typeof listingStatusSchema>;
 export const STATUS_LABELS: Record<ListingStatus, string> = {
   open: "Open",
   pending: "Pending",
-  complete: "Complete",
+  complete: "Traded",
 };
 
 /** Formats a price in cents as a dollar amount. */
