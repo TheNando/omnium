@@ -427,37 +427,44 @@ export function useBggTrades({ enabled = true } = {}) {
 }
 
 export type BggImportItem = Extract<GtcAction, { action: "createListing" }>["listing"];
-export type BggImportOutcome = { gameId: string } & ({ ok: true } | { ok: false; message: string });
+export type BggImportOutcome = { gameId: string } & (
+  | { ok: true; listingId: string }
+  /** `message` is the server's reason, or null when it gave none. */
+  | { ok: false; message: string | null }
+);
 
 /**
  * Creates one listing per item, one `createListing` call at a time so each stays well under the
- * Function's time limit. A failed item never stops the rest. Queries are refreshed once at the end.
+ * Function's time limit. A failed item never stops the rest. `outcomes` grows as they finish, in
+ * the order of the items. Queries are refreshed once at the end.
  */
 export function useImportBggTrades() {
   const queryClient = useQueryClient();
-  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [outcomes, setOutcomes] = useState<BggImportOutcome[]>([]);
   const mutation = useMutation({
     mutationFn: async (items: BggImportItem[]): Promise<BggImportOutcome[]> => {
-      const outcomes: BggImportOutcome[] = [];
-      setProgress({ done: 0, total: items.length });
+      const all: BggImportOutcome[] = [];
+      setOutcomes([]);
       for (const listing of items) {
         const gameId = String(listing.gameId);
         try {
-          await runOrThrow({ action: "createListing", listing });
-          outcomes.push({ gameId, ok: true });
+          const { id } = await runOrThrow({ action: "createListing", listing });
+          all.push({ gameId, ok: true, listingId: id });
         } catch (error) {
-          const message = error instanceof Error ? error.message : "Unable to import this game.";
-          outcomes.push({ gameId, ok: false, message });
+          const said = error instanceof GtcActionError && error.kind !== "internal";
+          all.push({ gameId, ok: false, message: said ? error.message : null });
         }
-        setProgress({ done: outcomes.length, total: items.length });
+        setOutcomes([...all]);
       }
-      return outcomes;
+      return all;
     },
-    onSettled: () =>
-      queryClient.invalidateQueries({
+    // Not waited for: asking BGG for the list again can take a while.
+    onSettled: () => {
+      void queryClient.invalidateQueries({
         queryKey: gtcKeys.all,
         predicate: (q) => q.queryKey[1] !== "me",
-      }),
+      });
+    },
   });
-  return { ...mutation, progress };
+  return { ...mutation, outcomes };
 }

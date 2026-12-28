@@ -1,6 +1,6 @@
 import { GtcActionError, useAddListingImage } from "@omnium/query";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Button, CARD, Strip, cx, hintClass } from "../../components/ui";
+import { Button, CARD, ProgressBar, Strip, cx, hintClass } from "../../components/ui";
 import { createUploadItems, runUploadQueue, type UploadItem } from "../../lib/uploads";
 import { PhotoThumb } from "./PhotoPicker";
 import type { NewListing } from "./SellForm";
@@ -72,21 +72,7 @@ export function PhotoUpload({ listing, onDone }: Props) {
             : `${left} photos weren't added`
           : "Adding your photos"}
       </h2>
-      {stopped ? null : (
-        <div
-          role="progressbar"
-          aria-label="Photos added"
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={added}
-          class="mt-2.5 h-3.5 overflow-hidden rounded-full border-2 border-ink bg-surface"
-        >
-          <div
-            class="h-full bg-ink transition-[width] motion-reduce:transition-none"
-            style={{ width: `${(added / total) * 100}%` }}
-          />
-        </div>
-      )}
+      {stopped ? null : <ProgressBar label="Photos added" done={added} total={total} />}
       <p role="status" class="sr-only">
         {!stopped && current > 0 ? `Adding photo ${current} of ${total}…` : ""}
       </p>

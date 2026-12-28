@@ -21,4 +21,5 @@ export { Eyebrow, type EyebrowProps } from "./Eyebrow";
 export { errorClass, fieldClass, hintClass, labelClass } from "./form";
 export { LinkButton } from "./LinkButton";
 export { PriceSticker, type PriceStickerProps } from "./PriceSticker";
+export { ProgressBar } from "./ProgressBar";
 export { ToggleToken, type ToggleTokenProps } from "./ToggleToken";

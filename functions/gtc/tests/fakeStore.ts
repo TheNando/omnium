@@ -165,11 +165,11 @@ export class FakeStore implements Store {
     const listing = this.listings.get(listingId);
     return listing ? { ...listing } : null;
   }
-  async listActiveListingGameIds(userId: string) {
-    return new Set(
+  async listActiveListingIds(userId: string) {
+    return new Map(
       [...this.listings.values()]
         .filter((l) => l.userId === userId && (l.status === "open" || l.status === "pending"))
-        .map((l) => l.gameId),
+        .map((l) => [l.gameId, l.$id] as const),
     );
   }
   async createListing(listingId: string, data: Data<Listing>) {

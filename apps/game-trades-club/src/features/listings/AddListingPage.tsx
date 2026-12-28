@@ -1,9 +1,8 @@
 import { useMe } from "@omnium/query";
 import { useLocation } from "preact-iso";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { Button, CARD } from "../../components/ui";
-import { signInHref } from "../../lib/signIn";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { SignInCard } from "../auth/SignInCard";
 import { ImportLink } from "./ImportLink";
 import { ListedCard } from "./ListedCard";
 import { PhotoUpload } from "./PhotoUpload";
@@ -74,17 +73,7 @@ export function AddListingPage() {
           <SellForm onListed={onListed} />
         </>
       ) : (
-        <section class={`${CARD} max-w-[424px]`}>
-          <h2 class="font-display m-0 text-2xl leading-[1.2] font-extrabold">
-            Sign in to sell a game
-          </h2>
-          <p class="mt-2.5 mb-[18px] text-[15px] leading-[1.55]">
-            We email you a code, so there's no password. You come straight back here.
-          </p>
-          <Button href={signInHref("/add-listing")} size="lg" shadow="flame" class="w-full">
-            Sign in
-          </Button>
-        </section>
+        <SignInCard title="Sign in to sell a game" returnTo="/add-listing" />
       )}
     </div>
   );

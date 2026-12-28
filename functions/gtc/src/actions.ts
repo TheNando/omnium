@@ -617,7 +617,7 @@ async function listBggTrades(deps: Deps, userId: string): Promise<GtcActionResul
   const items = await loadCollection(deps, account.username);
   if (!Array.isArray(items)) return items;
   await saveCounts(deps, userId, account.username, items);
-  const listed = await deps.store.listActiveListingGameIds(userId);
+  const listed = await deps.store.listActiveListingIds(userId);
   const trades = tradeItems(items)
     .map((item) => ({
       gameId: item.gameId,
@@ -626,6 +626,7 @@ async function listBggTrades(deps: Deps, userId: string): Promise<GtcActionResul
       imageUrl: item.imageUrl,
       comment: item.comment,
       alreadyListed: listed.has(item.gameId),
+      listingId: listed.get(item.gameId) ?? null,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return { ok: true, id: userId, trades };
