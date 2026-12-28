@@ -113,6 +113,13 @@ describe("<Hero />", () => {
     expect(within(links[0]!).getByText("2–6 · 10+ min")).not.toBeNull();
   });
 
+  test("a free game in the pile says Free", () => {
+    listings = { data: [listing("a", "Rail Pass", 0)], isPending: false };
+    render(<Hero />);
+    const box = screen.getByRole("link", { name: "Rail Pass, Free" });
+    expect(within(box).getByText("Free")).not.toBeNull();
+  });
+
   test("the pile shows at most five listings", () => {
     listings = {
       data: Array.from({ length: 6 }, (_, i) => listing(`l${i}`, `Game ${i}`, 100)),

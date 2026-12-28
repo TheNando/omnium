@@ -1,7 +1,7 @@
 import type { Listing } from "@omnium/schemas";
 import { Button, PriceSticker, cx } from "../../components/ui";
 import { formatPlayers, formatPlaytime } from "../../lib/gameStats";
-import { formatPrice } from "../../lib/format";
+import { priceLabel } from "../../lib/format";
 
 export type PileListing = Pick<
   Listing,
@@ -91,7 +91,7 @@ export function GamePile({ listings, loading = false }: GamePileProps) {
         const style = BOX_STYLES[styleIndex(index, shown.length)]!;
         const isTop = index === 0 && shown.length > 1;
         const isBottom = index === shown.length - 1;
-        const price = formatPrice(listing.price);
+        const price = priceLabel(listing.price);
         const stats = meta(listing);
         return (
           // Raised while focused, so the whole focus ring paints over the neighboring boxes.
