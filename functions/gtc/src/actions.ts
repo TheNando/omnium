@@ -405,7 +405,7 @@ async function addListingImage(
   const file = await store.getFile(fileId);
   const listing = await ownListing(store, listingId, userId);
   // A file the caller did not upload is never touched, so it cannot be deleted by mistake.
-  if (!file || !file.$permissions.some((permission) => permission.includes(`user:${userId}`))) {
+  if (!file || !isUploader(file, userId)) {
     return fail("not_found", "Image not found");
   }
   const discard = async (failure: Failure) => {

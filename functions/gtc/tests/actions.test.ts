@@ -271,6 +271,19 @@ describe("addListingImage", () => {
     expect(store.files.has("other")).toBe(true);
   });
 
+  test("rejects a file of a member whose id starts with the caller's", async () => {
+    store.addUser("ali");
+    const created = await run({ action: "createListing", listing }, "ali");
+    const listingId = created.ok ? created.id : "";
+    expect(store.listings.get(listingId)!.userId).toBe("ali");
+    store.addFile("alices", "alice");
+    expect(
+      await run({ action: "addListingImage", listingId, fileId: "alices" }, "ali"),
+    ).toMatchObject({ error: "not_found" });
+    expect(store.files.has("alices")).toBe(true);
+    expect(store.images).toEqual([]);
+  });
+
   test("rejects non-image mime types", async () => {
     const id = await createAliceListing();
     store.addFile("pdf", "alice", "application/pdf");
