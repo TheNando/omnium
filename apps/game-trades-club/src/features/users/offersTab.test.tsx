@@ -25,7 +25,7 @@ const gtc = {
   gameThumbUrl: (id: string) => id,
 };
 vi.mock("@omnium/appwrite", () => ({ gtc }));
-vi.mock("./BggSection", () => ({ BggSection: () => <p>BGG account</p> }));
+vi.mock("./BggTab", () => ({ BggTab: () => <p>BGG account</p> }));
 
 const { QueryClientProvider, createQueryClient } = await import("@omnium/query");
 const { ConversationList } = await import("../inbox/ConversationList");

@@ -15,14 +15,28 @@ import {
 type Props = {
   /** The username that is linked now, when it's being changed. */
   linked: string | null;
-  /** Set once they press the button, so focus can follow to what comes next. */
+  /**
+   * Whether they pressed something, so focus has to follow what replaces it. True takes focus to
+   * the field when the form opens, and pressing the button sets it.
+   */
   acted: RefObject<boolean>;
+  /** Why to link an account. */
+  intro?: string;
+  /** Level of the title. */
+  heading?: "h2" | "h3";
   onLinked: () => void;
   onCancel: () => void;
 };
 
 /** Links a BoardGameGeek account by its username. BGG is asked whether it exists. */
-export function LinkAccountForm({ linked, acted, onLinked, onCancel }: Props) {
+export function LinkAccountForm({
+  linked,
+  acted,
+  intro = "We read the games you marked For Trade.",
+  heading: Heading = "h2",
+  onLinked,
+  onCancel,
+}: Props) {
   const id = useId();
   const save = useSetBggUsername();
   const [username, setUsername] = useState(linked ?? "");
@@ -30,9 +44,9 @@ export function LinkAccountForm({ linked, acted, onLinked, onCancel }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const busy = save.isPending;
 
-  // Only when "Change account" opened this, not when the page did.
+  // Only when a button opened this, not when the page did.
   useEffect(() => {
-    if (linked !== null) inputRef.current?.focus();
+    if (acted.current) inputRef.current?.focus();
   }, []);
   // The field loses focus while it's disabled.
   useEffect(() => {
@@ -65,12 +79,10 @@ export function LinkAccountForm({ linked, acted, onLinked, onCancel }: Props) {
       noValidate
       onSubmit={submit}
     >
-      <h2 id={`${id}-title`} class="font-display m-0 text-2xl leading-[1.2] font-extrabold">
+      <Heading id={`${id}-title`} class="font-display m-0 text-2xl leading-[1.2] font-extrabold">
         {linked === null ? "Link your BoardGameGeek account" : "Change your BoardGameGeek account"}
-      </h2>
-      <p class="mt-2.5 mb-4 text-[15px] leading-[1.55]">
-        We read the games you marked For Trade. We never need your BGG password.
-      </p>
+      </Heading>
+      <p class="mt-2.5 mb-4 text-[15px] leading-[1.55]">{intro} We never need your BGG password.</p>
       <label class={labelClass} for={`${id}-username`}>
         BGG username
       </label>
