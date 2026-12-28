@@ -390,20 +390,6 @@ export async function getListingDetail(listingId: string): Promise<ListingDetail
   return { ...listing, images, seller, preferredShop };
 }
 
-export type UserProfile = { user: Profile; currentListings: Listing[]; pastListings: Listing[] };
-
-/** A public profile with listings split into current (not complete) and past (complete). */
-export async function getUserProfile(userId: string): Promise<UserProfile | null> {
-  const user = await getProfile(userId);
-  if (!user) return null;
-  const listings = await listListings({ userId });
-  return {
-    user,
-    currentListings: listings.filter((listing) => listing.status !== "complete"),
-    pastListings: listings.filter((listing) => listing.status === "complete"),
-  };
-}
-
 export type HeroListing = Listing & { seller: Profile | null; preferredShop: Shop | null };
 
 /** The newest open listings with their sellers and shops, for the landing page. */

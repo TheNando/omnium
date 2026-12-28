@@ -11,5 +11,4 @@ export type {
   InboxThread,
   ListingThread,
   ThreadMessage,
-  UserProfile,
 } from "./gtc.ts";
