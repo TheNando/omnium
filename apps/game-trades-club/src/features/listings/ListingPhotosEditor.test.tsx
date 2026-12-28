@@ -84,6 +84,13 @@ describe("<ListingPhotosEditor />", () => {
     expect(input()).toBeTruthy();
   });
 
+  test("says what happens to photos", () => {
+    render(editor(1));
+    expect(input()!.getAttribute("aria-describedby")).toBe(
+      screen.getByText(/We remove location and other hidden details before upload/).id,
+    );
+  });
+
   test("asks before removing, then moves focus to the photos", async () => {
     render(editor(2));
     const button = screen.getByRole("button", { name: "Remove seller photo 1" });

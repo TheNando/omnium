@@ -5,6 +5,7 @@ import { useFileUrl } from "../../lib/useFileUrl";
 import {
   AddPhotoTile,
   PHOTO_HINT,
+  PHOTO_PRIVACY,
   PHOTO_TILE,
   RemovePhotoButton,
   filesProblem,
@@ -86,7 +87,7 @@ export function PhotoPicker({ photos, onPhotos, headingClass }: Props) {
         </p>
       ) : null}
       <p id={`${id}-hint`} class={`${hintClass} mt-2 mb-0`}>
-        {PHOTO_HINT}
+        {PHOTO_HINT} {PHOTO_PRIVACY}
       </p>
     </div>
   );

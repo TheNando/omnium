@@ -1,7 +1,7 @@
 import { useImportBggTrades, useShops } from "@omnium/query";
 import type { BggTradeItem } from "@omnium/schemas";
 import type { RefObject } from "preact";
-import { useEffect, useId, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Button, Dialog, LinkButton, cx, hintClass } from "../../components/ui";
 import { ShopField } from "../listings/ListingFields";
 import { FillIn } from "./FillIn";
@@ -17,6 +17,9 @@ import {
   type Entry,
   type Row,
 } from "./rows";
+
+/** Pixels to leave for the space under the sticky bar, and a little above it. */
+const BAR_GAP = 32;
 
 type Props = {
   trades: BggTradeItem[];
@@ -45,6 +48,20 @@ export function ImportForm({ trades, profileHref, acted }: Props) {
   const [listed, setListed] = useState<Listed[]>([]);
   /** Null while the checklist is up. `since` leaves out what earlier results already showed. */
   const [results, setResults] = useState<{ failed: Failed[]; since: number } | null>(null);
+
+  /** The field they were sent to. A new object each time, so pressing the button again counts. */
+  const [gap, setGap] = useState<{ field: HTMLElement; rowId: string } | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  // After the errors are there. The bar would cover them near the bottom of the window.
+  useLayoutEffect(() => {
+    if (!gap || !barRef.current) return;
+    const errors = document.getElementById(`${gap.rowId}-errors`);
+    if (errors) {
+      errors.style.scrollMarginBottom = `${barRef.current.offsetHeight + BAR_GAP}px`;
+      errors.scrollIntoView({ block: "nearest" });
+    }
+    gap.field.scrollIntoView({ block: "nearest" });
+  }, [gap]);
 
   const groupRef = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLButtonElement>(null);
@@ -100,8 +117,13 @@ export function ImportForm({ trades, profileHref, acted }: Props) {
     setTried(true);
     const first = notReady[0];
     if (first) {
-      const field = needsCondition(rowFor(first)) ? "condition" : "price";
-      document.getElementById(`${id}-${first.gameId}-${field}`)?.focus();
+      const rowId = `${id}-${first.gameId}`;
+      const field = document.getElementById(
+        `${rowId}-${needsCondition(rowFor(first)) ? "condition" : "price"}`,
+      );
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      setGap({ field, rowId });
       return;
     }
     setTried(false);
@@ -241,7 +263,10 @@ export function ImportForm({ trades, profileHref, acted }: Props) {
           listing afterwards.
         </p>
 
-        <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-2xl border-2 border-ink bg-sun px-4 py-3.5 shadow-hard sm:bottom-4 sm:px-5">
+        <div
+          ref={barRef}
+          class="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-2xl border-2 border-ink bg-sun px-4 py-3.5 shadow-hard sm:bottom-4 sm:px-5"
+        >
           <p aria-live="polite" class="m-0 min-w-0 leading-snug font-bold break-words">
             {status}
             {advice ? <span class="block text-sm font-medium">{advice}</span> : null}
