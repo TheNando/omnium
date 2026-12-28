@@ -31,14 +31,12 @@ describe("runUploadQueue", () => {
       {
         file: new File(["1"], "front.png", { type: "image/png" }),
         status: "uploaded",
-        error: null,
       },
       {
         file: new File(["2"], "back.png", { type: "image/png" }),
         status: "failed",
-        error: "Unable to upload image.",
       },
-      { file: new File(["3"], "box.png", { type: "image/png" }), status: "pending", error: null },
+      { file: new File(["3"], "box.png", { type: "image/png" }), status: "pending" },
     ] as const;
 
     const result = await runUploadQueue({

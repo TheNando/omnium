@@ -4,7 +4,6 @@ type UploadStatus = "pending" | "uploading" | "uploaded" | "failed";
 export type UploadItem = {
   file: File;
   status: UploadStatus;
-  error: string | null;
 };
 
 /** Creates pending upload records for selected files. */
@@ -12,7 +11,6 @@ export function createUploadItems(files: File[]): UploadItem[] {
   return files.map((file) => ({
     file,
     status: "pending",
-    error: null,
   }));
 }
 
@@ -37,7 +35,6 @@ export async function runUploadQueue({
     nextItems[index] = {
       ...current,
       status: "uploading",
-      error: null,
     };
     onItemsChange?.([...nextItems]);
 
@@ -48,11 +45,10 @@ export async function runUploadQueue({
         status: "uploaded",
       };
       onItemsChange?.([...nextItems]);
-    } catch (error) {
+    } catch {
       nextItems[index] = {
         ...nextItems[index],
         status: "failed",
-        error: error instanceof Error ? error.message : "Unable to upload image.",
       };
       onItemsChange?.([...nextItems]);
       break;

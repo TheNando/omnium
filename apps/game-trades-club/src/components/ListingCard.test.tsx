@@ -134,7 +134,7 @@ describe("<ListingPreview />", () => {
   afterEach(() => cleanup());
 
   test("shows placeholders until something is entered, and never links", () => {
-    render(<ListingPreview game={null} condition={null} price={null} />);
+    render(<ListingPreview game={null} condition={null} price={null} photo={null} />);
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.getByRole("heading", { name: "Your game" })).toBeTruthy();
     expect(screen.getByText("$–")).toBeTruthy();
@@ -143,7 +143,9 @@ describe("<ListingPreview />", () => {
 
   test("shows the game with its box art, condition and price", () => {
     const game = { ...base, $id: "g1", name: "Catan", year: 1995, imageFileId: "art" };
-    const { container } = render(<ListingPreview game={game} condition="fair" price={0} />);
+    const { container } = render(
+      <ListingPreview game={game} condition="fair" price={0} photo={null} />,
+    );
     expect(screen.getByRole("heading", { name: "Catan" })).toBeTruthy();
     expect(screen.getByText("Fair")).toBeTruthy();
     expect(screen.getByText("Free")).toBeTruthy();

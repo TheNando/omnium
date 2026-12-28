@@ -1,25 +1,26 @@
-import { GtcActionError, useAddListingImage, useGtcAction, useShops } from "@omnium/query";
-import {
-  ALLOWED_IMAGE_EXTENSIONS,
-  ALLOWED_IMAGE_TYPES,
-  CONDITION_OPTIONS,
-  MAX_IMAGE_BYTES,
-  MAX_LISTING_IMAGES,
-  validateListingImages,
-  type GameSearchResult,
-  type ListingCondition,
-} from "@omnium/schemas";
+import { GtcActionError, useGtcAction, useShops } from "@omnium/query";
+import { CONDITION_OPTIONS, type GameSearchResult, type ListingCondition } from "@omnium/schemas";
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { ListingPreview } from "../../components/ListingCard";
 import { MoneyInput } from "../../components/MoneyInput";
 import { RadioTokens } from "../../components/RadioTokens";
-import { Button, cx, errorClass, fieldClass, hintClass, labelClass } from "../../components/ui";
+import { Button, cx, errorClass, hintClass, labelClass } from "../../components/ui";
 import { dollarsToCents, formatPrice } from "../../lib/format";
-import { createUploadItems, runUploadQueue, type UploadItem } from "../../lib/uploads";
 import { GamePicker } from "./GamePicker";
 import { ImportLink } from "./ImportLink";
 import { DescriptionField, ShopField, priceProblem } from "./ListingFields";
+import { PhotoPicker } from "./PhotoPicker";
+
+/** A listing that was just saved. Its photos still have to be added to it. */
+export type NewListing = {
+  id: string;
+  game: GameSearchResult;
+  condition: ListingCondition;
+  /** Cents. */
+  price: number;
+  photos: File[];
+};
 
 const CONDITION_HINTS: Record<ListingCondition, string> = {
   new: "Unplayed, as it came from the shop.",
@@ -46,41 +47,35 @@ const EMPTY = {
 };
 
 /** The form for one listing, with a preview of its card beside it on wide screens. */
-export function SellForm() {
+export function SellForm({ onListed }: { onListed: (listing: NewListing) => void }) {
   const id = useId();
   const { data: shops = [] } = useShops();
   const createListing = useGtcAction();
-  const addImage = useAddListingImage();
 
   const [draft, setDraft] = useState(EMPTY);
   const update = (change: Partial<typeof EMPTY>) =>
     setDraft((previous) => ({ ...previous, ...change }));
   const { game, condition, kind, price, shopId, description } = draft;
 
-  const [uploadItems, setUploadItems] = useState<UploadItem[]>([]);
-  const [photoError, setPhotoError] = useState("");
-  /** Set once the listing is saved, until all its photos are in or given up on. */
-  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
 
   /** They pressed the button, so what's missing is now an error. */
   const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState<"saving" | "uploading" | null>(null);
+  const [busy, setBusy] = useState(false);
   /** Why the listing wasn't saved. Empty when there is no reason to show. */
   const [failure, setFailure] = useState<string | null>(null);
-  const [success, setSuccess] = useState("");
 
   const gameRef = useRef<HTMLInputElement>(null);
   const conditionRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
-  const photosRef = useRef<HTMLInputElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
-  // Buttons lose focus when they are disabled or replaced, so give it to the next one.
+  // The button loses focus while it's disabled, so give it back if the save fails.
   const refocus = useRef(false);
   useEffect(() => {
     if (busy || !refocus.current) return;
     refocus.current = false;
     actionsRef.current?.querySelector("button")?.focus();
-  }, [busy, createdId]);
+  }, [busy]);
 
   const problem = kind === "free" ? null : priceProblem(price);
   // An empty price is only wrong once they try to list it.
@@ -95,46 +90,9 @@ export function SellForm() {
   }
   if (cents === null) missing.push({ what: "a price", focus: () => priceRef.current?.focus() });
 
-  const pickPhotos = (event: Event) => {
-    const input = event.currentTarget as HTMLInputElement;
-    const files = Array.from(input.files ?? []);
-    const result = validateListingImages(files);
-    setPhotoError(result.ok ? "" : result.message);
-    setUploadItems(result.ok ? createUploadItems(files) : []);
-    // Otherwise the field would still name files that won't be sent.
-    if (!result.ok) input.value = "";
-  };
-
-  const finish = (message: string) => {
-    setDraft(EMPTY);
-    setUploadItems([]);
-    setPhotoError("");
-    setCreatedId(null);
-    setTried(false);
-    if (photosRef.current) photosRef.current.value = "";
-    setSuccess(message);
-  };
-
-  const uploadPhotos = async (listingId: string) => {
-    setBusy("uploading");
-    const result = await runUploadQueue({
-      items: uploadItems,
-      listingId,
-      uploadImage: async (args) => {
-        await addImage.mutateAsync(args);
-      },
-      onItemsChange: setUploadItems,
-    });
-    if (result.every((item) => item.status === "uploaded")) {
-      finish("Listing and images created successfully.");
-    }
-  };
-
   const submit = async (event: Event) => {
     event.preventDefault();
-    // Once it's saved, sending the form again would list the game twice.
-    if (busy || createdId) return;
-    setSuccess("");
+    if (busy) return;
     setFailure(null);
     setTried(true);
     if (!game || !condition || cents === null) {
@@ -143,7 +101,7 @@ export function SellForm() {
     }
 
     refocus.current = true;
-    setBusy("saving");
+    setBusy(true);
     try {
       const listingId = await createListing.mutateAsync({
         action: "createListing",
@@ -156,38 +114,16 @@ export function SellForm() {
           preferredShopId: shopId || null,
         },
       });
-      if (uploadItems.length === 0) {
-        finish("Listing created successfully.");
-      } else {
-        setCreatedId(listingId);
-        await uploadPhotos(listingId);
-      }
+      onListed({ id: listingId, game, condition, price: cents, photos });
     } catch (error) {
       setFailure(error instanceof GtcActionError ? error.message : "");
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
-  const retryUploads = async () => {
-    if (busy || !createdId) return;
-    refocus.current = true;
-    try {
-      await uploadPhotos(createdId);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const cancelUploads = () => {
-    refocus.current = true;
-    finish("Listing created. Remaining image uploads cancelled.");
-  };
-
-  const uploadsStopped = createdId !== null && !busy;
   let submitLabel = "List this game";
-  if (busy === "saving") submitLabel = "Listing it…";
-  else if (busy === "uploading") submitLabel = "Adding photos…";
+  if (busy) submitLabel = "Listing it…";
   else if (failure !== null) submitLabel = "Try again";
   else if (missing.length === 0) {
     submitLabel = cents ? `List it for ${formatPrice(cents)}` : "List it for free";
@@ -202,7 +138,7 @@ export function SellForm() {
         onSubmit={submit}
       >
         {/* What was entered can't change while it's being saved. */}
-        <fieldset class="m-0 min-w-0 border-0 p-0" disabled={busy !== null || createdId !== null}>
+        <fieldset class="m-0 min-w-0 border-0 p-0" disabled={busy}>
           <Section>
             <h2 class={HEADING}>Which game?</h2>
             <GamePicker
@@ -279,40 +215,7 @@ export function SellForm() {
           </Section>
 
           <Section>
-            <h2 class={HEADING}>Photos</h2>
-            <p class={`${hintClass} mt-1.5 mb-3.5`}>
-              Optional. Without any, buyers see the box art.
-            </p>
-            <label class={labelClass} for={`${id}-photos`}>
-              Add photos
-            </label>
-            <input
-              ref={photosRef}
-              id={`${id}-photos`}
-              class={cx(
-                fieldClass,
-                "py-2 file:mr-3 file:cursor-pointer file:rounded-lg file:border-2 file:border-solid file:border-ink file:bg-surface file:px-3 file:py-1.5 file:text-sm file:font-bold file:text-ink",
-              )}
-              type="file"
-              multiple
-              accept={PHOTO_ACCEPT}
-              aria-invalid={photoError !== ""}
-              aria-describedby={`${photoError ? `${id}-photo-error ` : ""}${id}-photo-hint`}
-              onChange={pickPhotos}
-            />
-            {photoError ? (
-              <p
-                id={`${id}-photo-error`}
-                role="alert"
-                class={`${errorClass} mt-2 mb-0 break-words`}
-              >
-                {photoError}
-              </p>
-            ) : null}
-            <p id={`${id}-photo-hint`} class={`${hintClass} mt-2 mb-0`}>
-              Up to {MAX_LISTING_IMAGES} photos. JPG, PNG or WebP, {MAX_MB} MB each. The first one
-              is the cover.
-            </p>
+            <PhotoPicker photos={photos} onPhotos={setPhotos} headingClass={HEADING} />
           </Section>
 
           <Section>
@@ -337,24 +240,6 @@ export function SellForm() {
         </fieldset>
 
         <div class="flex flex-col gap-4 px-[18px] pb-5 sm:px-7 sm:pb-7">
-          {uploadItems.length > 0 ? <UploadList items={uploadItems} /> : null}
-
-          {/* Always here, so the outcome is read out. */}
-          <div role="status" class={cx(!success && "-mb-4")}>
-            {success ? (
-              <p class="m-0 rounded-xl border-2 border-ink bg-mint px-4 py-3 text-[15px] leading-normal font-semibold">
-                {success}
-              </p>
-            ) : null}
-          </div>
-          {uploadsStopped ? (
-            <p
-              role="alert"
-              class="m-0 rounded-xl border-2 border-ink bg-sun px-4 py-3 text-[15px] leading-normal font-semibold"
-            >
-              Listing created. Some images still need attention.
-            </p>
-          ) : null}
           {failure !== null && !busy ? (
             <div
               role="alert"
@@ -374,20 +259,9 @@ export function SellForm() {
                 Still needed: {missing.map((item) => item.what).join(", ")}.
               </p>
             ) : null}
-            {uploadsStopped ? (
-              <>
-                <Button size="lg" shadow="flame" onClick={retryUploads}>
-                  Retry failed uploads
-                </Button>
-                <Button size="lg" variant="secondary" shadow="none" onClick={cancelUploads}>
-                  Cancel remaining uploads
-                </Button>
-              </>
-            ) : (
-              <Button type="submit" size="lg" shadow="flame" disabled={busy !== null}>
-                {submitLabel}
-              </Button>
-            )}
+            <Button type="submit" size="lg" shadow="flame" disabled={busy}>
+              {submitLabel}
+            </Button>
           </div>
         </div>
       </form>
@@ -397,7 +271,12 @@ export function SellForm() {
           <h2 id={`${id}-preview`} class={labelClass}>
             What buyers will see
           </h2>
-          <ListingPreview game={game} condition={condition} price={cents} />
+          <ListingPreview
+            game={game}
+            condition={condition}
+            price={cents}
+            photo={photos[0] ?? null}
+          />
         </section>
         <section class="focus-ink rounded-2xl border-2 border-ink bg-sun px-6 py-[22px] shadow-hard">
           <h2 class="font-display m-0 text-[22px] leading-[1.2] font-extrabold">Selling a few?</h2>
@@ -412,34 +291,8 @@ export function SellForm() {
 }
 
 const HEADING = "font-display m-0 text-2xl leading-[1.2] font-extrabold";
-const MAX_MB = MAX_IMAGE_BYTES / (1024 * 1024);
-const PHOTO_ACCEPT = [
-  ...ALLOWED_IMAGE_EXTENSIONS.map((extension) => `.${extension}`),
-  ...ALLOWED_IMAGE_TYPES,
-].join(",");
-
 const Section = ({ children }: { children: ComponentChildren }) => (
   <div class="border-t-2 border-ink px-[18px] py-[22px] first:border-t-0 sm:px-7 sm:py-[26px]">
     {children}
   </div>
 );
-
-function UploadList({ items }: { items: UploadItem[] }) {
-  const uploaded = items.filter((item) => item.status === "uploaded").length;
-  return (
-    <div class="rounded-xl border-2 border-ink bg-paper px-4 py-3">
-      <h2 class="font-display m-0 text-lg font-extrabold">Image uploads</h2>
-      <p role="status" class={`${hintClass} mt-0.5 mb-0`}>
-        {uploaded} of {items.length} uploaded
-      </p>
-      <ul class="m-0 mt-2 flex list-none flex-col gap-1.5 p-0 text-[15px]">
-        {items.map((item, index) => (
-          <li key={index} class="flex items-center justify-between gap-3">
-            <span class="min-w-0 truncate font-semibold">{item.file.name}</span>
-            <span class="shrink-0 text-ink-muted capitalize">{item.status}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
