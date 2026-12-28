@@ -132,6 +132,16 @@ export class FakeStore implements Store {
   async upsertBggAccount(userId: string, data: Data<BggAccount>) {
     this.bggAccounts.set(userId, row(userId, data));
   }
+  async updateBggCounts(
+    userId: string,
+    username: string,
+    counts: Omit<Data<BggAccount>, "username">,
+  ) {
+    const account = this.bggAccounts.get(userId);
+    if (account?.username !== username) return false;
+    this.bggAccounts.set(userId, { ...account, ...counts });
+    return true;
+  }
   async deleteBggAccount(userId: string) {
     this.bggAccounts.delete(userId);
   }

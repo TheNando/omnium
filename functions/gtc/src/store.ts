@@ -51,6 +51,15 @@ export interface Store {
   getBggAccount(userId: string): Promise<BggAccount | null>;
   /** Writes the row so only that member can read it. */
   upsertBggAccount(userId: string, data: Data<BggAccount>): Promise<void>;
+  /**
+   * Saves new counts only while the member is still linked to `username`; false when they aren't.
+   * Never creates the row or changes its username.
+   */
+  updateBggCounts(
+    userId: string,
+    username: string,
+    counts: Omit<Data<BggAccount>, "username">,
+  ): Promise<boolean>;
   deleteBggAccount(userId: string): Promise<void>;
 
   getGame(gameId: string): Promise<Game | null>;

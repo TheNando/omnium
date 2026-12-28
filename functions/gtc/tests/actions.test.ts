@@ -637,6 +637,53 @@ describe("BoardGameGeek collection", () => {
     });
   });
 
+  describe("when the link changes while BGG is asked", () => {
+    /** Links "jane", then runs the action with `change` happening before BGG answers for her. */
+    const runDuring = async (
+      action: "refreshBggCollection" | "listBggTrades",
+      change: string | null,
+    ) => {
+      await run({ action: "setBggUsername", username: "jane" }, "alice");
+      clock += 60_000;
+      deps.fetchCollection = vi.fn(async (username) => {
+        if (username !== "jane") return [item("1")];
+        await run({ action: "setBggUsername", username: change }, "alice");
+        return collection;
+      });
+      return run({ action }, "alice");
+    };
+
+    test("refreshBggCollection keeps the new account and its counts", async () => {
+      expect(await runDuring("refreshBggCollection", "sam")).toEqual({ ok: true, id: "alice" });
+      expect(store.bggAccounts.get("alice")).toMatchObject({
+        username: "sam",
+        ownedCount: 1,
+        forTradeCount: 0,
+      });
+    });
+
+    test("refreshBggCollection doesn't link an unlinked account again", async () => {
+      expect(await runDuring("refreshBggCollection", null)).toEqual({ ok: true, id: "alice" });
+      expect(store.bggAccounts.has("alice")).toBe(false);
+    });
+
+    test("listBggTrades keeps the new account and doesn't offer the old one's games", async () => {
+      const result = await runDuring("listBggTrades", "sam");
+      expect(store.bggAccounts.get("alice")).toMatchObject({ username: "sam", ownedCount: 1 });
+      expect(result).toEqual({
+        ok: false,
+        error: "conflict",
+        message: "Your linked BoardGameGeek account changed. Try again to get its games.",
+      });
+    });
+
+    test("listBggTrades doesn't link an unlinked account again", async () => {
+      const result = await runDuring("listBggTrades", null);
+      expect(store.bggAccounts.has("alice")).toBe(false);
+      expect(result).toMatchObject({ error: "not_found" });
+    });
+  });
+
   test("a completed listing does not count as already listed", async () => {
     await run({ action: "setBggUsername", username: "jane" }, "alice");
     const id = await createAliceListing();

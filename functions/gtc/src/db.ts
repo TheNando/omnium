@@ -166,6 +166,15 @@ export function createStore(client: Client): Store {
           permissions: [Permission.read(Role.user(userId))],
         })
         .then(() => {}),
+    updateBggCounts: async (userId, username, counts) => {
+      const { total } = await db.updateRows({
+        databaseId,
+        tableId: GTC_TABLES.bggAccounts,
+        data: counts,
+        queries: [Query.equal("$id", [userId]), Query.equal("username", [username])],
+      });
+      return total > 0;
+    },
     deleteBggAccount: async (userId) => {
       await orNull(db.deleteRow({ databaseId, tableId: GTC_TABLES.bggAccounts, rowId: userId }));
     },
