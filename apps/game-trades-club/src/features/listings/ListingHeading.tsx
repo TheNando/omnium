@@ -1,5 +1,5 @@
 import type { ListingDetail } from "@omnium/appwrite";
-import { formatCondition, formatPrice } from "../../lib/format";
+import { formatCondition, priceLabel } from "../../lib/format";
 
 type Props = { listing: ListingDetail };
 
@@ -15,7 +15,7 @@ export function ListingHeading({ listing }: Props) {
       ) : null}
       <div class="mt-4 flex flex-wrap items-center gap-3.5">
         <span class="font-display text-[44px] leading-none font-extrabold lg:text-[56px]">
-          {listing.price === 0 ? "Free" : formatPrice(listing.price)}
+          {priceLabel(listing.price)}
         </span>
         <span class="rounded-full border-2 border-ink bg-paper px-3 py-1 text-sm font-bold">
           {formatCondition(listing.condition)}

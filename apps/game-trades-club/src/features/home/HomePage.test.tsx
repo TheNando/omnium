@@ -155,6 +155,10 @@ describe("<HomePage />", () => {
     ]);
   });
 
+  test("a free game in the example rows says Free", () => {
+    expect(importExampleRows([listing("a", "Rail Pass", 0)])[0]!.detail).toBe("Like New · Free");
+  });
+
   test("with no shops, says so and keeps the become-a-pickup-spot line", () => {
     render(<HomePage />);
     expect(screen.getByText("No pickup shops yet.")).not.toBeNull();

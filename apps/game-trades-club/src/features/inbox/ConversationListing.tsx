@@ -2,7 +2,7 @@ import { gtc, type InboxThread, type ListingDetail } from "@omnium/appwrite";
 import type { ListingStatus } from "@omnium/schemas";
 import { coverColor } from "../../components/ListingCard";
 import { Badge, Button, cx } from "../../components/ui";
-import { firstName, formatCondition, formatPrice } from "../../lib/format";
+import { firstName, formatCondition, priceLabel } from "../../lib/format";
 import { standing } from "../threads/standing";
 
 const STATUS: Record<ListingStatus, { label: string; color: string }> = {
@@ -54,7 +54,7 @@ export function ConversationListing({ thread, listing, meId, onRetry }: Props) {
         <p class="mt-1.5 mb-0 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[15px] font-semibold">
           {listing ? (
             <span>
-              {formatPrice(listing.price)} · {formatCondition(listing.condition)}
+              {priceLabel(listing.price)} · {formatCondition(listing.condition)}
             </span>
           ) : null}
           <Badge class={status.color}>{status.label}</Badge>

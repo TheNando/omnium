@@ -339,7 +339,20 @@ export const gameSchema = z.object({
   artistIds: intArray,
 });
 export type Game = z.infer<typeof gameSchema>;
-export type GameSearchResult = Pick<Game, "$id" | "name" | "year">;
+/** What a search result needs to be shown, box art and card stats included. */
+export const gameSearchResultSchema = gameSchema.pick({
+  $id: true,
+  name: true,
+  year: true,
+  minPlayers: true,
+  maxPlayers: true,
+  minPlaytime: true,
+  maxPlaytime: true,
+  rating: true,
+  weight: true,
+  imageFileId: true,
+});
+export type GameSearchResult = z.infer<typeof gameSearchResultSchema>;
 
 export const taxonomySchema = z.object({
   ...rowBase,

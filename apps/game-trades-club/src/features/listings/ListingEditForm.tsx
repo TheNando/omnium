@@ -1,22 +1,11 @@
 import { type ListingDetail } from "@omnium/appwrite";
 import { GtcActionError, useGtcAction, useShops } from "@omnium/query";
-import {
-  CONDITION_OPTIONS,
-  MAX_LISTING_DESCRIPTION_LENGTH,
-  MAX_LISTING_PRICE_CENTS,
-  type ListingCondition,
-} from "@omnium/schemas";
+import { CONDITION_OPTIONS, type ListingCondition } from "@omnium/schemas";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
-import {
-  Button,
-  CARD,
-  cx,
-  errorClass,
-  fieldClass,
-  hintClass,
-  labelClass,
-} from "../../components/ui";
-import { dollarsToCents, formatPrice, formatShopOptionLabel } from "../../lib/format";
+import { Button, CARD, cx, errorClass, fieldClass, labelClass } from "../../components/ui";
+import { RadioTokens } from "../../components/RadioTokens";
+import { dollarsToCents, formatPrice } from "../../lib/format";
+import { DescriptionField, ShopField, priceProblem } from "./ListingFields";
 
 type ListingEditFormProps = {
   listing: ListingDetail;
@@ -119,33 +108,12 @@ export function ListingEditForm({
         aria-describedby={locked ? `${id}-locked` : undefined}
       >
         <legend class={labelClass}>Condition</legend>
-        <div class="flex flex-wrap gap-2">
-          {CONDITION_OPTIONS.map((option) => {
-            const checked = (locked ? listing.condition : condition) === option.value;
-            return (
-              <label
-                key={option.value}
-                class={cx(
-                  "inline-flex h-11 items-center gap-2 rounded-full border-2 border-ink px-3.5 text-[15px] font-semibold transition-colors",
-                  checked ? "bg-ink text-sun" : "bg-surface text-ink",
-                  locked ? "cursor-not-allowed" : "cursor-pointer",
-                  locked && !checked && "opacity-50",
-                  !locked && !checked && "hover:bg-paper",
-                )}
-              >
-                <input
-                  type="radio"
-                  name={`${id}-condition`}
-                  class="m-0 size-4 accent-flame"
-                  value={option.value}
-                  checked={checked}
-                  onChange={() => setCondition(option.value)}
-                />
-                {option.label}
-              </label>
-            );
-          })}
-        </div>
+        <RadioTokens
+          options={CONDITION_OPTIONS}
+          value={locked ? listing.condition : condition}
+          onValue={setCondition}
+          disabled={locked}
+        />
       </fieldset>
 
       <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -187,45 +155,23 @@ export function ListingEditForm({
         </div>
 
         <div class="min-w-0">
-          <label class={labelClass} for={`${id}-shop`}>
-            Pickup shop
-          </label>
-          <select
-            id={`${id}-shop`}
-            class={`${fieldClass} h-12`}
+          <ShopField
+            label="Pickup shop"
+            shops={shopOptions}
             value={shopId}
+            onValue={setShopId}
             disabled={saving}
-            onChange={(event) => setShopId(event.currentTarget.value)}
-          >
-            <option value="">No preference</option>
-            {shopOptions.map((shop) => (
-              <option key={shop.$id} value={shop.$id}>
-                {formatShopOptionLabel(shop)}
-              </option>
-            ))}
-          </select>
+          />
         </div>
       </div>
 
       <div class="mt-5">
-        <label class={labelClass} for={`${id}-description`}>
-          Description
-        </label>
-        <textarea
-          id={`${id}-description`}
-          class={`${fieldClass} resize-y py-3 leading-normal`}
-          rows={5}
-          maxLength={MAX_LISTING_DESCRIPTION_LENGTH}
-          placeholder="What's in the box, wear, missing pieces, sleeves."
+        <DescriptionField
+          label="Description"
           value={description}
+          onValue={setDescription}
           readOnly={saving}
-          aria-describedby={`${id}-count`}
-          onInput={(event) => setDescription(event.currentTarget.value)}
         />
-        <p id={`${id}-count`} class={`${hintClass} mt-1.5 mb-0 text-right`}>
-          {description.length.toLocaleString("en-US")} /{" "}
-          {MAX_LISTING_DESCRIPTION_LENGTH.toLocaleString("en-US")}
-        </p>
       </div>
 
       {formError ? (
@@ -261,11 +207,3 @@ export function ListingEditForm({
 
 /** A price in cents the way it's typed, e.g. "15". */
 const priceText = (cents: number) => formatPrice(cents).slice(1);
-
-/** What's wrong with the typed price, or null when it can be saved. */
-function priceProblem(typed: string): string | null {
-  const cents = dollarsToCents(typed);
-  if (cents === null) return "Enter a whole dollar amount.";
-  if (cents <= MAX_LISTING_PRICE_CENTS) return null;
-  return `Enter $${(MAX_LISTING_PRICE_CENTS / 100).toLocaleString("en-US")} or less.`;
-}

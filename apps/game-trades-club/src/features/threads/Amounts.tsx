@@ -1,4 +1,4 @@
-import { formatPrice } from "../../lib/format";
+import { formatPrice, priceLabel } from "../../lib/format";
 
 const plain = (cents: number) => (cents === 0 ? "free" : formatPrice(cents));
 
@@ -28,7 +28,7 @@ type OfferAmountProps = {
 
 /** An offer's amount in large type. Screen readers hear "Was $10, now $12." */
 export function OfferAmount({ amount, previous, tag, class: className = "" }: OfferAmountProps) {
-  const now = amount === 0 ? "Free" : formatPrice(amount);
+  const now = priceLabel(amount);
   return (
     <p
       class={`font-display m-0 flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5 text-5xl leading-none font-extrabold ${className}`}

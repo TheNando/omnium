@@ -25,7 +25,7 @@ import {
   conversationSchema,
   displayNameSchema,
   filterOptionsSchema,
-  gameSchema,
+  gameSearchResultSchema,
   gtcActionResultSchema,
   listingImageSchema,
   listingSchema,
@@ -254,12 +254,19 @@ export async function searchGames(
 ): Promise<GameSearchResult[]> {
   const q = query.trim();
   if (!q) return [];
-  const select = Query.select(["$id", "name", "year"]);
-  const loose = gameSchema.pick({ $id: true, name: true, year: true });
+  const select = Query.select(Object.keys(gameSearchResultSchema.shape));
   // The prefix query is indexed and guarantees exact/prefix hits survive the limit.
   const [prefix, anywhere] = await Promise.all([
-    listRows(GTC_TABLES.games, [select, Query.startsWith("name", q), Query.limit(100)], loose),
-    listRows(GTC_TABLES.games, [select, Query.contains("name", q), Query.limit(100)], loose),
+    listRows(
+      GTC_TABLES.games,
+      [select, Query.startsWith("name", q), Query.limit(100)],
+      gameSearchResultSchema,
+    ),
+    listRows(
+      GTC_TABLES.games,
+      [select, Query.contains("name", q), Query.limit(100)],
+      gameSearchResultSchema,
+    ),
   ]);
   const byId = new Map([...prefix, ...anywhere].map((game) => [game.$id, game]));
   return rankGameSearch([...byId.values()], q, limit);

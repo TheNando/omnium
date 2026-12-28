@@ -1,7 +1,7 @@
 import type { Listing } from "@omnium/schemas";
 import { useHeroListings, useMe } from "@omnium/query";
 import { Button, Eyebrow, cx } from "../../components/ui";
-import { formatCondition, formatPrice } from "../../lib/format";
+import { formatCondition, priceLabel } from "../../lib/format";
 import { signInHref } from "../../lib/signIn";
 
 const IMPORT_PATH = "/import/bgg";
@@ -39,7 +39,7 @@ export function importExampleRows(listings: readonly ExampleListing[] | undefine
       key: listing.$id,
       name: listing.gameName,
       detail: done
-        ? `${formatCondition(listing.condition)} · ${formatPrice(listing.price)}`
+        ? `${formatCondition(listing.condition)} · ${priceLabel(listing.price)}`
         : "Set a price",
       done,
     };

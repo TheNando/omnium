@@ -136,6 +136,13 @@ describe("<InboxPage />", () => {
     expect(open.textContent).not.toContain("New");
   });
 
+  test("a free listing says Free", () => {
+    listingQuery = { data: { ...temporum, price: 0 } };
+    render(<InboxPage id="c-Marcus" />);
+    const card = within(screen.getByRole("region", { name: "Listing" }));
+    expect(card.getByText("Free · New")).toBeTruthy();
+  });
+
   test("a deal sends the seller to the listing to finish it, but not the buyer", () => {
     const deal = offer(1200, "Dana", { offerState: "accepted" });
     listingQuery = { data: { ...temporum, status: "pending" } };

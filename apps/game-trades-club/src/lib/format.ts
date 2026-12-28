@@ -1,11 +1,9 @@
-import {
-  CONDITION_LABELS,
-  type GameSearchResult,
-  type ListingCondition,
-  type Shop,
-} from "@omnium/schemas";
+import { CONDITION_LABELS, formatPrice, type ListingCondition, type Shop } from "@omnium/schemas";
 
-export { formatPrice } from "@omnium/schemas";
+export { formatPrice };
+
+/** A listed price: "Free" for 0, otherwise the dollar amount. */
+export const priceLabel = (cents: number): string => (cents === 0 ? "Free" : formatPrice(cents));
 
 /** Parses a whole-dollar input into cents, or null when invalid. */
 export function dollarsToCents(input: string): number | null {
@@ -26,11 +24,6 @@ export function formatCityStateZip(city: string, state: string | null, zip: stri
 /** Returns the label for a listing condition. */
 export function formatCondition(condition: string): string {
   return CONDITION_LABELS[condition as ListingCondition] ?? condition;
-}
-
-/** Formats a game search result for display in the dropdown. */
-export function formatGameLabel(game: GameSearchResult): string {
-  return `${game.name} (${game.year ?? "Unknown"})`;
 }
 
 /** Formats a date string into a "Month Year" format. */
