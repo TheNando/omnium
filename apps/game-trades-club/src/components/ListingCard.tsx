@@ -8,6 +8,7 @@ import {
 } from "@omnium/schemas";
 import { formatCondition, priceLabel } from "../lib/format";
 import { formatPlayers, formatPlaytime, weightLabel } from "../lib/gameStats";
+import { useFileUrl } from "../lib/useFileUrl";
 import { Badge, cx } from "./ui";
 
 /** Listing fields rendered by a listing card. */
@@ -145,10 +146,13 @@ type ListingPreviewProps = {
   condition: ListingCondition | null;
   /** Cents, or null until there is a price that can be saved. */
   price: number | null;
+  /** The seller's first photo, shown in place of the box art. */
+  photo: File | null;
 };
 
-/** The card buyers will see for a listing that is still being written. Not a link. */
-export function ListingPreview({ game, condition, price }: ListingPreviewProps) {
+/** The card buyers will see, for a listing that is still being written or was just saved. Not a link. */
+export function ListingPreview({ game, condition, price, photo }: ListingPreviewProps) {
+  const photoUrl = useFileUrl(photo);
   return (
     <div class={CARD_BOX}>
       <CardFace
@@ -156,7 +160,7 @@ export function ListingPreview({ game, condition, price }: ListingPreviewProps) 
         initial={game ? gameInitial(game.name) : "?"}
         price={price === null ? "$–" : priceLabel(price)}
         condition={condition}
-        imageUrl={game?.imageFileId ? gtc.gameThumbUrl(game.imageFileId) : null}
+        imageUrl={photoUrl ?? (game?.imageFileId ? gtc.gameThumbUrl(game.imageFileId) : null)}
         color={game ? coverColor(game.$id) : "bg-line text-ink"}
         game={game}
       />

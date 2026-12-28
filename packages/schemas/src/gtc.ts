@@ -88,16 +88,6 @@ export function isValidImageType(file: { type: string; name: string }): boolean 
   );
 }
 
-export function validateListingImages(
-  files: { type: string; name: string }[],
-): { ok: true } | { ok: false; message: string } {
-  if (files.length > MAX_LISTING_IMAGES)
-    return { ok: false, message: `You can upload up to ${MAX_LISTING_IMAGES} images.` };
-  if (files.some((file) => !isValidImageType(file)))
-    return { ok: false, message: "Images must be webp, png, or jpg." };
-  return { ok: true };
-}
-
 /** Sorted participant ids plus the listing id: identical for both directions of a conversation. */
 export function conversationPairKey(a: string, b: string, listingId: string | null): string {
   return [...[a, b].sort(), listingId ?? NO_LISTING_KEY].join(":");

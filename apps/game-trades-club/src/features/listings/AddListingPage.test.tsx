@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { LocationProvider } from "preact-iso";
 
 const createListing = vi.fn();
 const addImage = vi.fn();
 const refetch = vi.fn();
+const revoke = vi.fn();
 let me: { data: unknown; isPending: boolean };
 let search: { data?: unknown[]; isFetching: boolean; isError: boolean };
 
@@ -65,6 +67,13 @@ const expectActive = (name: string) =>
 const expectFocus = (name: string) =>
   waitFor(() => expect(document.activeElement).toBe(button(name)));
 
+const renderPage = () =>
+  render(
+    <LocationProvider>
+      <AddListingPage />
+    </LocationProvider>,
+  );
+
 async function find(text = "tempo") {
   type(field(), text);
   await screen.findByRole("listbox", { name: "Games" });
@@ -74,29 +83,42 @@ async function pickGame() {
   fireEvent.click(screen.getByRole("option", { name: "Temporum 2014" }));
 }
 async function fill() {
-  render(<AddListingPage />);
+  renderPage();
   await pickGame();
   fireEvent.click(radio("Good"));
   type(price(), "15");
 }
-const pickPhotos = (...names: string[]) =>
-  fireEvent.change(screen.getByLabelText("Add photos"), {
-    target: { files: names.map((name) => new File([name], name, { type: "image/png" })) },
-  });
+const photo = (name: string, type = "image/png") => new File([name], name, { type });
+const addTile = () => screen.queryByLabelText<HTMLInputElement>(/Add photo/);
+const pickFiles = (...files: File[]) => fireEvent.change(addTile()!, { target: { files } });
+const pickPhotos = (...names: string[]) => pickFiles(...names.map((name) => photo(name)));
+const listed = (name = "Temporum") =>
+  screen.findByRole("heading", { level: 1, name: `${name} is listed` });
+/** The photo in the card preview, by file name. */
+const previewPhoto = () =>
+  screen
+    .getByRole("heading", { level: 3 })
+    .parentElement!.parentElement!.parentElement!.querySelector("img")
+    ?.getAttribute("src");
 
 beforeEach(() => {
+  history.replaceState(null, "", "/add-listing");
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  vi.spyOn(URL, "createObjectURL").mockImplementation((file) => `blob:${(file as File).name}`);
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(revoke);
   me = { data: { id: "user-1" }, isPending: false };
   search = { data: GAMES, isFetching: false, isError: false };
   createListing.mockReset().mockResolvedValue("listing-1");
   addImage.mockReset().mockResolvedValue("image-1");
   refetch.mockReset();
+  revoke.mockReset();
 });
 afterEach(cleanup);
 
 describe("<AddListingPage />", () => {
   test("asks signed-out people to sign in, and brings them back", () => {
     me = { data: null, isPending: false };
-    render(<AddListingPage />);
+    renderPage();
     expect(screen.getByRole("heading", { name: "Sign in to sell a game" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(
       "/sign-in?returnTo=%2Fadd-listing",
@@ -106,14 +128,14 @@ describe("<AddListingPage />", () => {
 
   test("shows neither the form nor the sign-in card until it knows who this is", () => {
     me = { data: undefined, isPending: true };
-    render(<AddListingPage />);
+    renderPage();
     expect(announced()).toEqual(["Checking your sign-in…"]);
     expect(screen.queryByRole("form")).toBeNull();
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
   });
 
   test("points to the BGG import", () => {
-    render(<AddListingPage />);
+    renderPage();
     for (const name of ["Import from BGG", "Import your BGG For Trade list"]) {
       expect(screen.getByRole("link", { name }).getAttribute("href")).toBe("/import/bgg");
     }
@@ -122,14 +144,14 @@ describe("<AddListingPage />", () => {
 
 describe("finding the game", () => {
   test("waits for two letters", () => {
-    render(<AddListingPage />);
+    renderPage();
     type(field(), "t");
     expect(describedBy(field())).toBe("Type at least 2 letters, then pick your game.");
     expect(field().getAttribute("aria-expanded")).toBe("false");
   });
 
   test("the keyboard moves through the results and picks one", async () => {
-    render(<AddListingPage />);
+    renderPage();
     await find();
     expect(field().getAttribute("aria-expanded")).toBe("true");
     expect(announced()[0]).toMatch(/^3 games found\./);
@@ -152,7 +174,7 @@ describe("finding the game", () => {
   });
 
   test("Escape closes the results and an arrow opens them again", async () => {
-    render(<AddListingPage />);
+    renderPage();
     await find();
     key("Escape");
     expect(screen.queryByRole("listbox")).toBeNull();
@@ -162,7 +184,7 @@ describe("finding the game", () => {
   });
 
   test("shows box art, or the first letter without any", async () => {
-    render(<AddListingPage />);
+    renderPage();
     await find();
     const [first, second] = screen.getAllByRole("option");
     expect(first!.querySelector("img")!.getAttribute("src")).toBe("box-art");
@@ -172,7 +194,7 @@ describe("finding the game", () => {
 
   test("says it's searching, and Enter doesn't send the form meanwhile", () => {
     search = { isFetching: true, isError: false };
-    render(<AddListingPage />);
+    renderPage();
     type(field(), "tempo");
     expect(announced()[0]).toBe("Searching…");
     const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
@@ -182,7 +204,7 @@ describe("finding the game", () => {
 
   test("says when nothing matches", async () => {
     search.data = [];
-    render(<AddListingPage />);
+    renderPage();
     type(field(), " temporun ");
     await waitFor(() =>
       expect(announced()[0]).toBe(
@@ -194,7 +216,7 @@ describe("finding the game", () => {
 
   test("a search that didn't load can be tried again", async () => {
     search = { isFetching: false, isError: true };
-    render(<AddListingPage />);
+    renderPage();
     type(field(), "tempo");
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(announced()[0]).toBe("The search didn't load.");
@@ -206,7 +228,7 @@ describe("finding the game", () => {
 
 describe("listing it", () => {
   test("starts without a condition, and explains each one", () => {
-    render(<AddListingPage />);
+    renderPage();
     const group = screen.getByRole("group", { name: "What condition is it in?" });
     expect(group.querySelector(":checked")).toBeNull();
     expect(describedBy(group)).toBe("Pick the closest match.");
@@ -216,7 +238,7 @@ describe("listing it", () => {
   });
 
   test("says what's missing and goes to the first one", async () => {
-    render(<AddListingPage />);
+    renderPage();
     submit();
     expect(screen.getByRole("alert").textContent).toBe(
       "Still needed: a game, a condition, a price.",
@@ -255,7 +277,7 @@ describe("listing it", () => {
     expect(createListing).not.toHaveBeenCalled();
   });
 
-  test("sends everything, in cents, then starts over", async () => {
+  test("sends everything, in cents, then says it's listed", async () => {
     await fill();
     fireEvent.change(screen.getByLabelText("Pickup shop (optional)"), { target: { value: "s1" } });
     type(screen.getByLabelText("Description (optional)"), " Sleeved. ");
@@ -272,12 +294,14 @@ describe("listing it", () => {
         status: "open",
       },
     });
-    await waitFor(() => expect(announced()).toContain("Listing created successfully."));
-    expect(field().value).toBe("");
-    expect(radio("Good").checked).toBe(false);
-    expect(price().value).toBe("");
-    expect(screen.queryByRole("alert")).toBeNull();
-    await expectFocus("List this game");
+    const title = await listed();
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(document.title).toContain("Temporum is listed");
+    expect(screen.getByText("Buyers can take it for $15 or offer less.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See your listing" }).getAttribute("href")).toBe(
+      "/listings/listing-1",
+    );
+    expect(addImage).not.toHaveBeenCalled();
   });
 
   test("Free saves a price of 0 and keeps the typed price for later", async () => {
@@ -293,7 +317,24 @@ describe("listing it", () => {
       price: 0,
       preferredShopId: null,
     });
-    await screen.findByText("Listing created successfully.");
+    await listed();
+    expect(screen.getByText("It's on Browse as “Free” now.")).toBeTruthy();
+    expect(screen.getByText("Anyone who wants it will ask you in Messages.")).toBeTruthy();
+    expect(screen.queryByText(/offer less/)).toBeNull();
+  });
+
+  test("selling another game starts with an empty form", async () => {
+    await fill();
+    pickPhotos("front.png");
+    submit();
+    await listed();
+    fireEvent.click(screen.getByRole("link", { name: "Sell another game" }));
+    await screen.findByRole("form", { name: "Sell a game" });
+    expect(field().value).toBe("");
+    expect(radio("Good").checked).toBe(false);
+    expect(price().value).toBe("");
+    expect(screen.queryByAltText(/Your photo/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   test("a typed 0 counts as free", async () => {
@@ -303,11 +344,11 @@ describe("listing it", () => {
     expect(button("List it for free")).toBeTruthy();
     submit();
     expect(createListing.mock.lastCall![0].listing.price).toBe(0);
-    await screen.findByText("Listing created successfully.");
+    await listed();
   });
 
   test("previews the card as it's filled in", async () => {
-    render(<AddListingPage />);
+    renderPage();
     const preview = screen.getByRole("region", { name: "What buyers will see" });
     expect(preview.textContent).toContain("Your game");
     expect(preview.textContent).toContain("$–");
@@ -331,7 +372,7 @@ describe("listing it", () => {
     submit();
     expect(createListing).toHaveBeenCalledOnce();
     save("listing-1");
-    await screen.findByText("Listing created successfully.");
+    await listed();
   });
 
   test("a failed save keeps everything and can be tried again", async () => {
@@ -350,7 +391,7 @@ describe("listing it", () => {
     );
     await expectFocus("Try again");
     submit();
-    await screen.findByText("Listing created successfully.");
+    await listed();
     expect(createListing.mock.calls[1]).toEqual(createListing.mock.calls[0]);
   });
 
@@ -362,59 +403,131 @@ describe("listing it", () => {
   });
 });
 
-describe("photos", () => {
-  test("explains too many files", () => {
-    render(<AddListingPage />);
-    pickPhotos("1.png", "2.png", "3.png", "4.png");
-    expect(screen.getByRole("alert").textContent).toBe("You can upload up to 3 images.");
+describe("picking photos", () => {
+  test("adds and removes them, says so, and shows the first one on the card", () => {
+    renderPage();
+    pickPhotos("front.png", "back.png");
+    expect(announced()).toContain("2 photos added. 2 of 3 photos.");
+    expect(previewPhoto()).toBe("blob:front.png");
+    expect(addTile()!.multiple).toBe(false);
+
+    pickPhotos("box.png");
+    expect(announced()).toContain("Photo added. 3 of 3 photos.");
+    expect(addTile()).toBeNull();
+    expect(document.activeElement!.textContent).toBe("Photos");
+
+    fireEvent.click(button("Remove photo 1"));
+    expect(announced()).toContain("Photo 1 removed. 2 of 3 photos.");
+    expect(previewPhoto()).toBe("blob:back.png");
+    expect(revoke).toHaveBeenCalledWith("blob:front.png");
+    expect(document.activeElement!.textContent).toBe("Photos");
+    expect(addTile()).toBeTruthy();
   });
 
+  test("explains files it can't take, and keeps the ones already there", () => {
+    renderPage();
+    pickPhotos("1.png", "2.png");
+    pickPhotos("3.png", "4.png");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "You can add 1 more photo. Pick fewer files.",
+    );
+    pickFiles(photo("IMG_2041.heic", "image/heic"));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "IMG_2041.heic isn't a JPG, PNG or WebP photo.",
+    );
+    const big = photo("shelf.png");
+    Object.defineProperty(big, "size", { value: 10 * 1024 * 1024 + 1 });
+    pickFiles(big);
+    expect(screen.getByRole("alert").textContent).toBe("shelf.png is larger than 10 MB.");
+    expect(screen.getAllByAltText(/Your photo/)).toHaveLength(2);
+    pickPhotos("3.png");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("adding photos to the saved listing", () => {
+  const sent = () => addImage.mock.calls.map(([args]) => [args.listingId, args.file.name]);
+  const rows = () => screen.getAllByRole("listitem").map((row) => row.textContent);
+
   /** The first photo goes up and the second doesn't. */
-  async function failSecond() {
-    addImage.mockResolvedValueOnce("image-1").mockRejectedValueOnce(new Error("Offline"));
+  async function failSecond(error: Error = new Error("Offline")) {
+    addImage.mockResolvedValueOnce("image-1").mockRejectedValueOnce(error);
     await fill();
-    pickPhotos("front.png", "back.png");
+    pickPhotos("front.png", "back.png", "box.png");
     submit();
-    await screen.findByRole("button", { name: "Retry failed uploads" });
-    await expectFocus("Retry failed uploads");
+    await screen.findByRole("button", { name: "Try again" });
   }
 
-  test("go up once the listing is saved", async () => {
+  test("sends them one at a time and shows how far it is", async () => {
+    let done!: () => void;
+    addImage.mockReturnValueOnce(new Promise<void>((resolve) => (done = resolve)));
     await fill();
     pickPhotos("front.png", "back.png");
     submit();
-    await screen.findByText("Listing and images created successfully.");
-    expect(addImage.mock.calls.map(([args]) => [args.listingId, args.file.name])).toEqual([
+    const title = await screen.findByRole("heading", { name: "Adding your photos" });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(rows()).toEqual(["Adding…", "Waiting…"]);
+    expect(announced()).toContain("Adding photo 1 of 2…");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("0");
+    expect(sent()).toHaveLength(1);
+    done();
+    await listed();
+    expect(sent()).toEqual([
       ["listing-1", "front.png"],
       ["listing-1", "back.png"],
     ]);
-    expect(screen.queryByText("Image uploads")).toBeNull();
+    await waitFor(() => expect(previewPhoto()).toBe("blob:front.png"));
   });
 
   test("a retry sends only what's left, for the same listing", async () => {
     await failSecond();
-    expect(screen.getByText("1 of 2 uploaded")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Listing created. Some images still need attention.",
-    );
-    // Sending the form again would list the game twice.
-    expect(screen.queryByRole("button", { name: /^List/ })).toBeNull();
-    submit();
-    fireEvent.click(button("Retry failed uploads"));
-    await screen.findByText("Listing and images created successfully.");
+    expect(announced()).toContain("Temporum is listed");
+    const title = screen.getByRole("heading", { name: "2 photos weren't added" });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(rows()).toEqual(["Added", "Didn't upload", "Not sent yet"]);
+    expect(screen.queryByText("Offline")).toBeNull();
+    fireEvent.click(button("Try again"));
+    await listed();
     expect(createListing).toHaveBeenCalledOnce();
-    expect(addImage.mock.calls.map(([args]) => args.file.name)).toEqual([
+    expect(sent().map(([, name]) => name)).toEqual([
       "front.png",
       "back.png",
       "back.png",
+      "box.png",
     ]);
   });
 
-  test("the remaining uploads can be cancelled", async () => {
-    await failSecond();
-    fireEvent.click(button("Cancel remaining uploads"));
-    expect(screen.queryByRole("button", { name: "Retry failed uploads" })).toBeNull();
-    expect(announced()).toContain("Listing created. Remaining image uploads cancelled.");
-    await expectFocus("List this game");
+  test("says why the server refused a photo", async () => {
+    await failSecond(new GtcActionError("Listing not found"));
+    expect(screen.getByText("Listing not found")).toBeTruthy();
+  });
+
+  test("can go on without the ones that failed", async () => {
+    addImage.mockRejectedValue(new Error("Offline"));
+    await fill();
+    pickPhotos("front.png");
+    submit();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue without it" }));
+    await listed();
+    // The photo isn't on the listing, so buyers get the box art.
+    expect(previewPhoto()).toBe("box-art");
+    expect(createListing).toHaveBeenCalledOnce();
+    expect(addImage).toHaveBeenCalledOnce();
+  });
+
+  test("doesn't bring back someone who left meanwhile", async () => {
+    let done!: () => void;
+    addImage.mockReturnValueOnce(new Promise<void>((resolve) => (done = resolve)));
+    await fill();
+    pickPhotos("front.png", "back.png");
+    submit();
+    await waitFor(() => expect(addImage).toHaveBeenCalledOnce());
+    cleanup();
+    history.replaceState(null, "", "/browse");
+    done();
+    await waitFor(() => expect(addImage).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(location.pathname).toBe("/browse");
   });
 });

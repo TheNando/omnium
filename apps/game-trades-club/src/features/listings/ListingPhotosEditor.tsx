@@ -1,15 +1,16 @@
 import { gtc } from "@omnium/appwrite";
 import { GtcActionError, useAddListingImage } from "@omnium/query";
-import {
-  ALLOWED_IMAGE_TYPES,
-  MAX_IMAGE_BYTES,
-  MAX_LISTING_IMAGES,
-  isValidImageType,
-  type ListingImage,
-} from "@omnium/schemas";
+import { MAX_LISTING_IMAGES, type ListingImage } from "@omnium/schemas";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
-import { cx, errorClass, hintClass, labelClass } from "../../components/ui";
+import { errorClass, hintClass, labelClass } from "../../components/ui";
 import { ConfirmDialog } from "./ConfirmDialog";
+import {
+  AddPhotoTile,
+  PHOTO_HINT,
+  PHOTO_TILE,
+  RemovePhotoButton,
+  filesProblem,
+} from "./PhotoTiles";
 
 type Props = {
   listingId: string;
@@ -17,8 +18,6 @@ type Props = {
   /** True while photos are being added, so the page can wait before closing this. */
   onBusyChange: (busy: boolean) => void;
 };
-
-const TILE = "size-24 rounded-[10px] border-2 border-ink";
 
 /** The seller's photos with a way to remove each and add more. Every change saves right away. */
 export function ListingPhotosEditor({ listingId, images, onBusyChange }: Props) {
@@ -41,7 +40,7 @@ export function ListingPhotosEditor({ listingId, images, onBusyChange }: Props) 
   const busy = uploading > 0;
 
   const add = async (files: File[]) => {
-    if (busy || files.length === 0) return;
+    if (busy) return;
     const problem = filesProblem(files, free);
     setError(problem ?? "");
     if (problem) return;
@@ -77,11 +76,9 @@ export function ListingPhotosEditor({ listingId, images, onBusyChange }: Props) 
             <img
               src={gtc.listingThumbUrl(image.fileId)}
               alt={`Seller photo ${i + 1}`}
-              class={`${TILE} bg-paper object-cover`}
+              class={`${PHOTO_TILE} bg-paper object-cover`}
             />
-            <button
-              type="button"
-              class="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[15px] font-bold text-ink underline decoration-2 underline-offset-3 hover:text-flame-strong disabled:cursor-not-allowed disabled:opacity-50"
+            <RemovePhotoButton
               aria-label={`Remove seller photo ${i + 1}`}
               disabled={busy}
               onClick={(event) => {
@@ -89,15 +86,13 @@ export function ListingPhotosEditor({ listingId, images, onBusyChange }: Props) 
                 setError("");
                 setRemoving({ image, number: i + 1 });
               }}
-            >
-              Remove
-            </button>
+            />
           </li>
         ))}
         {Array.from({ length: Math.min(uploading, free) }, (_, i) => (
           <li
             key={`uploading-${i}`}
-            class={`${TILE} flex items-center justify-center bg-line text-xs font-semibold`}
+            class={`${PHOTO_TILE} flex items-center justify-center bg-line text-xs font-semibold`}
             aria-hidden="true"
           >
             {i === 0 ? "Adding…" : "Waiting…"}
@@ -105,32 +100,11 @@ export function ListingPhotosEditor({ listingId, images, onBusyChange }: Props) 
         ))}
         {!busy && free > 0 ? (
           <li>
-            <label
-              class={cx(
-                TILE,
-                "flex cursor-pointer flex-col items-center justify-center gap-0.5 border-dashed bg-surface text-center text-sm font-bold text-ink transition-colors hover:bg-paper",
-                "focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-flame",
-              )}
-            >
-              <span aria-hidden="true" class="font-display text-3xl leading-none font-extrabold">
-                +
-              </span>
-              Add photo
-              <input
-                type="file"
-                class="sr-only"
-                accept={ALLOWED_IMAGE_TYPES.join(",")}
-                multiple={free > 1}
-                aria-describedby={error ? `${id}-error` : `${id}-hint`}
-                onChange={(event) => {
-                  const input = event.currentTarget;
-                  const files = Array.from(input.files ?? []);
-                  // So picking the same file again after a problem counts as a change.
-                  input.value = "";
-                  void add(files);
-                }}
-              />
-            </label>
+            <AddPhotoTile
+              free={free}
+              describedBy={error ? `${id}-error` : `${id}-hint`}
+              onFiles={add}
+            />
           </li>
         ) : null}
       </ul>
@@ -143,8 +117,7 @@ export function ListingPhotosEditor({ listingId, images, onBusyChange }: Props) 
         </p>
       ) : null}
       <p id={`${id}-hint`} class={`${hintClass} mt-2 mb-0`}>
-        Up to {MAX_LISTING_IMAGES} photos. JPG, PNG or WebP, {MAX_MB} MB each. The first one is the
-        cover. Photo changes save right away.
+        {PHOTO_HINT} Photo changes save right away.
       </p>
 
       {removing ? (
@@ -167,20 +140,6 @@ export function ListingPhotosEditor({ listingId, images, onBusyChange }: Props) 
       ) : null}
     </div>
   );
-}
-
-const MAX_MB = MAX_IMAGE_BYTES / (1024 * 1024);
-
-/** Why these files can't be added, or null when they can. */
-function filesProblem(files: File[], free: number): string | null {
-  if (files.length > free) {
-    return `You can add ${free} more ${free === 1 ? "photo" : "photos"}. Pick fewer files.`;
-  }
-  const wrongType = files.find((file) => !isValidImageType(file));
-  if (wrongType) return `${wrongType.name} isn't a JPG, PNG or WebP photo.`;
-  const tooBig = files.find((file) => file.size > MAX_IMAGE_BYTES);
-  if (tooBig) return `${tooBig.name} is larger than ${MAX_MB} MB.`;
-  return null;
 }
 
 function removeText(image: ListingImage, images: ListingImage[]): string {
