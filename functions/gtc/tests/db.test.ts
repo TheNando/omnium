@@ -183,3 +183,31 @@ test("BGG counts are only saved for the account they came from", async () => {
   answers[route] = [200, { total: 0, rows: [] }];
   expect(await store.updateBggCounts("alice", "jane", counts)).toBe(false);
 });
+
+test("a picture is only replaced while the profile still has the one that was read", async () => {
+  const route = "PATCH /tablesdb/gtc/tables/profiles/rows";
+  answers[route] = [200, { total: 1, rows: [] }];
+  expect(await store.replaceAvatarUrl("alice", "a", "b")).toBe(true);
+  expect(requests[0]!.body).toEqual({
+    data: { avatarUrl: "b" },
+    queries: [Query.equal("$id", ["alice"]), Query.equal("avatarUrl", ["a"])],
+  });
+  answers[route] = [200, { total: 0, rows: [] }];
+  expect(await store.replaceAvatarUrl("alice", null, "b")).toBe(false);
+  expect(requests[1]!.body).toMatchObject({
+    queries: [Query.equal("$id", ["alice"]), Query.isNull("avatarUrl")],
+  });
+});
+
+test("pictures are read, claimed and deleted in their own bucket", async () => {
+  const path = "/storage/buckets/profile-pictures/files/p1";
+  const file = { $id: "p1", $permissions: ['delete("user:alice")'], mimeType: "image/png" };
+  answers[`GET ${path}`] = [200, { ...file, name: "photo.png" }];
+  answers[`PUT ${path}`] = [200, file];
+  expect(await store.getPicture("p1")).toEqual(file);
+  await store.claimPicture("p1", "alice");
+  expect(requests[1]!.body).toEqual({ permissions: ['read("user:alice")'] });
+  // Already gone is fine.
+  answers[`DELETE ${path}`] = refusal(404, "storage_file_not_found");
+  await store.deletePicture("p1");
+});

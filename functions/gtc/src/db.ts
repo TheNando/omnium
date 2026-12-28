@@ -29,7 +29,7 @@ import {
   type FilterOptions,
 } from "@omnium/schemas";
 import type { z } from "zod";
-import { ConflictError, MAX_WRITES, type Store, type Write } from "./store.ts";
+import { ConflictError, MAX_WRITES, type FileInfo, type Store, type Write } from "./store.ts";
 
 /**
  * The API address as seen from inside the Function's container. Set the Function
@@ -119,6 +119,12 @@ export function createStore(client: Client): Store {
     orNull(db.getRow({ databaseId, tableId, rowId })).then((row) =>
       row ? schema.parse(row) : null,
     );
+  const getFile = async (bucketId: string, fileId: string): Promise<FileInfo | null> => {
+    const file = await orNull(storage.getFile({ bucketId, fileId }));
+    return file
+      ? { $id: file.$id, $permissions: file.$permissions, mimeType: file.mimeType }
+      : null;
+  };
   const update = (tableId: string, rowId: string, data: object) =>
     db.updateRow({ databaseId, tableId, rowId, data }).then(() => {});
   /** Whether a commit whose answer was an error, or got lost, was saved after all. */
@@ -149,10 +155,41 @@ export function createStore(client: Client): Store {
     },
 
     getProfile: (userId) => get(GTC_TABLES.profiles, userId, profileSchema),
-    upsertProfile: (userId, data) =>
-      db
-        .upsertRow({ databaseId, tableId: GTC_TABLES.profiles, rowId: userId, data })
+    createProfile: async (userId, data) => {
+      try {
+        await db.createRow({ databaseId, tableId: GTC_TABLES.profiles, rowId: userId, data });
+      } catch (error) {
+        if (!hasStatus(error, 409)) throw error;
+      }
+    },
+    updateProfileName: (userId, name) => update(GTC_TABLES.profiles, userId, { name }),
+    replaceAvatarUrl: async (userId, from, to) => {
+      const { total } = await retryConflicts(() =>
+        db.updateRows({
+          databaseId,
+          tableId: GTC_TABLES.profiles,
+          data: { avatarUrl: to },
+          queries: [
+            Query.equal("$id", [userId]),
+            from === null ? Query.isNull("avatarUrl") : Query.equal("avatarUrl", [from]),
+          ],
+        }),
+      );
+      return total > 0;
+    },
+
+    getPicture: (fileId) => getFile(GTC_BUCKETS.profilePictures, fileId),
+    claimPicture: (fileId, userId) =>
+      storage
+        .updateFile({
+          bucketId: GTC_BUCKETS.profilePictures,
+          fileId,
+          permissions: readPermissions([userId]),
+        })
         .then(() => {}),
+    deletePicture: async (fileId) => {
+      await orNull(storage.deleteFile({ bucketId: GTC_BUCKETS.profilePictures, fileId }));
+    },
 
     getBggAccount: (userId) => get(GTC_TABLES.bggAccounts, userId, bggAccountSchema),
     upsertBggAccount: (userId, data) =>
@@ -349,12 +386,7 @@ export function createStore(client: Client): Store {
       }
     },
 
-    getFile: async (fileId) => {
-      const file = await orNull(storage.getFile({ bucketId: GTC_BUCKETS.listingImages, fileId }));
-      return file
-        ? { $id: file.$id, $permissions: file.$permissions, mimeType: file.mimeType }
-        : null;
-    },
+    getFile: (fileId) => getFile(GTC_BUCKETS.listingImages, fileId),
     lockFile: (fileId) =>
       storage
         .updateFile({ bucketId: GTC_BUCKETS.listingImages, fileId, permissions: [] })

@@ -46,7 +46,20 @@ export interface Store {
   isAdmin(userId: string): Promise<boolean>;
 
   getProfile(userId: string): Promise<Profile | null>;
-  upsertProfile(userId: string, data: Data<Profile>): Promise<void>;
+  /** A profile created at the same time by another request is not an error. */
+  createProfile(userId: string, data: Data<Profile>): Promise<void>;
+  updateProfileName(userId: string, name: string | null): Promise<void>;
+  /** Changes `avatarUrl` only while it is still `from`; false when it isn't. */
+  replaceAvatarUrl(userId: string, from: string | null, to: string | null): Promise<boolean>;
+
+  /** Files in the profile-pictures bucket. */
+  getPicture(fileId: string): Promise<FileInfo | null>;
+  /**
+   * Takes away the uploader's right to delete the file. What is left is their right to read it,
+   * which records whose picture it is.
+   */
+  claimPicture(fileId: string, userId: string): Promise<void>;
+  deletePicture(fileId: string): Promise<void>;
 
   getBggAccount(userId: string): Promise<BggAccount | null>;
   /** Writes the row so only that member can read it. */
@@ -94,6 +107,7 @@ export interface Store {
   deleteListingImage(imageId: string): Promise<boolean>;
   deleteListingImages(listingId: string): Promise<void>;
 
+  /** Files in the listing-images bucket. */
   getFile(fileId: string): Promise<FileInfo | null>;
   /** Takes the file away from the uploader so only the Function can delete it. */
   lockFile(fileId: string): Promise<void>;

@@ -1,39 +1,61 @@
-import { useSetDisplayName } from "@omnium/query";
+import { useSetDisplayName, useSetProfilePicture } from "@omnium/query";
 import { displayNameSchema } from "@omnium/schemas";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { Button, CARD, errorClass, fieldClass, hintClass, labelClass } from "../../components/ui";
 import { errorMessage } from "../../lib/format";
+import { EditPicture, type PictureChange } from "./EditPicture";
 
 type Props = {
   /** The saved name, or null when the member has none yet. */
   name: string | null;
+  /** The saved picture, or null for none. */
+  pictureUrl: string | null;
   email: string;
   /** Closes the form, after a save or on Cancel. */
   onClose: () => void;
 };
 
-/** Card for changing your own name, shown in the profile band. */
-export function EditProfileForm({ name: savedName, email, onClose }: Props) {
+/** Card for changing your own name and picture, shown in the profile band. */
+export function EditProfileForm({ name: savedName, pictureUrl, email, onClose }: Props) {
   const id = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(savedName ?? "");
   const [invalid, setInvalid] = useState("");
-  const save = useSetDisplayName();
-  const saving = save.isPending;
+  const [picture, setPicture] = useState<PictureChange>();
+  const saveName = useSetDisplayName();
+  const savePicture = useSetProfilePicture();
+  const saving = saveName.isPending || savePicture.isPending;
+  const failed = savePicture.error
+    ? errorMessage(savePicture.error, "Your picture didn't save. Try again.")
+    : saveName.error
+      ? errorMessage(saveName.error, "Your name didn't save. Try again.")
+      : null;
 
   useEffect(() => nameRef.current?.focus(), []);
 
-  const handleSubmit = (event: Event) => {
+  const handleSubmit = async (event: Event) => {
     event.preventDefault();
     if (saving) return;
     const parsed = displayNameSchema.safeParse(name);
+    saveName.reset();
+    savePicture.reset();
     if (!parsed.success) {
-      save.reset();
       setInvalid(parsed.error.issues[0]?.message ?? "Enter a name.");
       nameRef.current?.focus();
       return;
     }
-    save.mutate(parsed.data, { onSuccess: onClose });
+    try {
+      if (picture !== undefined) {
+        await savePicture.mutateAsync(picture);
+        // So trying again after the name fails doesn't upload it twice.
+        setPicture(undefined);
+      }
+      if (parsed.data !== savedName) await saveName.mutateAsync(parsed.data);
+    } catch {
+      // Shown above the buttons.
+      return;
+    }
+    onClose();
   };
 
   return (
@@ -49,6 +71,19 @@ export function EditProfileForm({ name: savedName, email, onClose }: Props) {
       >
         Edit your profile
       </h1>
+
+      <EditPicture
+        name={name.trim() || savedName || "A neighbor"}
+        savedUrl={pictureUrl}
+        change={picture}
+        disabled={saving}
+        saving={savePicture.isPending}
+        progress={savePicture.progress}
+        onChange={(change) => {
+          setPicture(change);
+          savePicture.reset();
+        }}
+      />
 
       <label class={labelClass} for={`${id}-name`}>
         Name
@@ -79,12 +114,12 @@ export function EditProfileForm({ name: savedName, email, onClose }: Props) {
         <dd class={`${hintClass} mx-0 mt-1 mb-0`}>Only you can see this.</dd>
       </dl>
 
-      {save.error ? (
+      {failed ? (
         <p
           role="alert"
           class="mt-[18px] mb-0 rounded-xl border-2 border-flame-strong bg-white px-4 py-3 text-[15px] leading-normal font-semibold text-flame-strong"
         >
-          {errorMessage(save.error, "Your name didn't save. Try again.")}
+          {failed}
         </p>
       ) : null}
 
