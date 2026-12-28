@@ -1,7 +1,8 @@
 import { offerAmountError } from "@omnium/schemas";
 import { useId } from "preact/hooks";
 import { dollarsToCents, formatPrice } from "../lib/format";
-import { errorClass, fieldClass, hintClass, labelClass } from "./ui";
+import { MoneyInput } from "./MoneyInput";
+import { errorClass, hintClass, labelClass } from "./ui";
 
 type Props = {
   label: string;
@@ -32,26 +33,15 @@ export function AmountField({
       <label class={labelClass} for={`${id}-amount`}>
         {label}
       </label>
-      <div class="flex">
-        <span
-          aria-hidden="true"
-          class="grid size-12 shrink-0 place-items-center rounded-l-[10px] border-2 border-r-0 border-ink bg-line font-bold"
-        >
-          $
-        </span>
-        <input
-          id={`${id}-amount`}
-          class={`${fieldClass} h-12 rounded-l-none text-xl font-bold`}
-          inputMode="numeric"
-          autocomplete="off"
-          value={value}
-          readOnly={readOnly}
-          data-autofocus={autofocus || undefined}
-          aria-invalid={error !== null}
-          aria-describedby={`${id}-hint`}
-          onInput={(event) => onValue(event.currentTarget.value)}
-        />
-      </div>
+      <MoneyInput
+        id={`${id}-amount`}
+        value={value}
+        onValue={onValue}
+        readOnly={readOnly}
+        autofocus={autofocus}
+        invalid={error !== null}
+        describedBy={`${id}-hint`}
+      />
       <p id={`${id}-hint`} class={`${error ? errorClass : hintClass} mt-2 mb-0`}>
         {error ?? hint}
       </p>

@@ -1,7 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { gtc } from "@omnium/appwrite";
-import { STATUS_LABELS, type Listing } from "@omnium/schemas";
-import { formatCondition, formatPrice } from "../lib/format";
+import {
+  STATUS_LABELS,
+  type GameSearchResult,
+  type Listing,
+  type ListingCondition,
+} from "@omnium/schemas";
+import { formatCondition, priceLabel } from "../lib/format";
 import { formatPlayers, formatPlaytime, weightLabel } from "../lib/gameStats";
 import { Badge, cx } from "./ui";
 
@@ -104,6 +109,13 @@ const UnreadDot = () => (
 
 type Stat = { label: string; value: string; icon: ComponentChildren };
 
+const CARD_BOX =
+  "flex h-full flex-col overflow-hidden rounded-[14px] border-2 border-ink bg-surface text-ink shadow-hard";
+
+/** The first letter of a game's name, for covers without a picture. */
+export const gameInitial = (name: string): string =>
+  Array.from(name.trim())[0]?.toUpperCase() ?? "?";
+
 /** Renders a linked summary card for a marketplace listing. */
 export function ListingCard({ listing, index, unread = false }: ListingCardProps) {
   const imageUrl = listing.coverImageId
@@ -111,15 +123,84 @@ export function ListingCard({ listing, index, unread = false }: ListingCardProps
     : listing.gameImageFileId
       ? gtc.gameThumbUrl(listing.gameImageFileId)
       : null;
-  const rating =
-    typeof listing.rating === "number" && Number.isFinite(listing.rating)
-      ? listing.rating.toFixed(1)
-      : null;
-  const initial = Array.from(listing.gameName.trim())[0]?.toUpperCase() ?? "?";
+  return (
+    <a href={`/listings/${listing.$id}`} class={cx("lift no-underline", CARD_BOX)}>
+      <CardFace
+        name={listing.gameName}
+        initial={gameInitial(listing.gameName)}
+        price={priceLabel(listing.price)}
+        condition={listing.condition}
+        status={listing.status}
+        unread={unread}
+        imageUrl={imageUrl}
+        color={coverColor(listing.$id, index)}
+        game={listing}
+      />
+    </a>
+  );
+}
 
-  const players = formatPlayers(listing.minPlayers, listing.maxPlayers);
-  const playtime = formatPlaytime(listing.minPlaytime, listing.maxPlaytime);
-  const weight = weightLabel(listing.weight);
+type ListingPreviewProps = {
+  game: GameSearchResult | null;
+  condition: ListingCondition | null;
+  /** Cents, or null until there is a price that can be saved. */
+  price: number | null;
+};
+
+/** The card buyers will see for a listing that is still being written. Not a link. */
+export function ListingPreview({ game, condition, price }: ListingPreviewProps) {
+  return (
+    <div class={CARD_BOX}>
+      <CardFace
+        name={game?.name ?? "Your game"}
+        initial={game ? gameInitial(game.name) : "?"}
+        price={price === null ? "$–" : priceLabel(price)}
+        condition={condition}
+        imageUrl={game?.imageFileId ? gtc.gameThumbUrl(game.imageFileId) : null}
+        color={game ? coverColor(game.$id) : "bg-line text-ink"}
+        game={game}
+      />
+    </div>
+  );
+}
+
+type CardFaceProps = {
+  name: string;
+  initial: string;
+  price: string;
+  condition: ListingCondition | null;
+  status?: Listing["status"];
+  unread?: boolean;
+  imageUrl: string | null;
+  /** Cover color classes. */
+  color: string;
+  /** Null until a game is picked. */
+  game: Pick<
+    Listing,
+    "rating" | "minPlayers" | "maxPlayers" | "minPlaytime" | "maxPlaytime" | "weight"
+  > | null;
+};
+
+/** What's inside a card: the cover with its badges, the name, the price and the stats. */
+function CardFace({
+  name,
+  initial,
+  price,
+  condition,
+  status = "open",
+  unread = false,
+  imageUrl,
+  color,
+  game,
+}: CardFaceProps) {
+  const rating =
+    typeof game?.rating === "number" && Number.isFinite(game.rating)
+      ? game.rating.toFixed(1)
+      : null;
+
+  const players = formatPlayers(game?.minPlayers, game?.maxPlayers);
+  const playtime = formatPlaytime(game?.minPlaytime, game?.maxPlaytime);
+  const weight = weightLabel(game?.weight);
   const stats: Stat[] = [];
   if (players) stats.push({ label: "Players", value: players, icon: <PlayersIcon /> });
   if (playtime) stats.push({ label: "Playtime", value: playtime, icon: <PlaytimeIcon /> });
@@ -129,20 +210,13 @@ export function ListingCard({ listing, index, unread = false }: ListingCardProps
   const badgeInset = imageUrl ? "top-2.5" : "top-3.5";
 
   return (
-    <a
-      href={`/listings/${listing.$id}`}
-      class="lift flex h-full flex-col overflow-hidden rounded-[14px] border-2 border-ink bg-surface text-ink no-underline shadow-hard"
-    >
+    <>
       {/* The details come first in the DOM so the link's name starts with the game name;
           `order-first` draws the cover above them. */}
       <div class="flex flex-1 flex-col gap-3 px-[18px] pt-4 pb-[18px]">
         <div class="flex items-start justify-between gap-3">
-          <h3 class="font-display m-0 line-clamp-2 text-[19px] leading-[1.2] font-bold">
-            {listing.gameName}
-          </h3>
-          <span class="font-display shrink-0 text-2xl leading-none font-extrabold">
-            {formatPrice(listing.price)}
-          </span>
+          <h3 class="font-display m-0 line-clamp-2 text-[19px] leading-[1.2] font-bold">{name}</h3>
+          <span class="font-display shrink-0 text-2xl leading-none font-extrabold">{price}</span>
         </div>
         {stats.length > 0 && (
           <ul class="m-0 mt-auto flex list-none flex-wrap gap-x-3 gap-y-1.5 p-0 text-sm font-medium text-ink-muted">
@@ -155,11 +229,14 @@ export function ListingCard({ listing, index, unread = false }: ListingCardProps
             ))}
           </ul>
         )}
+        {game ? null : (
+          <p class="m-0 text-sm font-medium text-ink-muted">Pick a game to see its details</p>
+        )}
       </div>
       <div
         class={cx(
           "halftone-circle relative order-first flex aspect-[4/3] items-end overflow-hidden border-b-2 border-ink p-[18px]",
-          coverColor(listing.$id, index),
+          color,
         )}
       >
         <div
@@ -169,9 +246,9 @@ export function ListingCard({ listing, index, unread = false }: ListingCardProps
             imageUrl ? "left-2.5" : "left-3.5",
           )}
         >
-          <Badge>{formatCondition(listing.condition)}</Badge>
+          {condition && <Badge>{formatCondition(condition)}</Badge>}
           {/* Open is the default, so only Pending and Complete get a badge. */}
-          {listing.status !== "open" && <Badge>{STATUS_LABELS[listing.status]}</Badge>}
+          {status !== "open" && <Badge>{STATUS_LABELS[status]}</Badge>}
           {unread && (
             <Badge icon={<UnreadDot />} title="Unread messages">
               Unread
@@ -211,6 +288,6 @@ export function ListingCard({ listing, index, unread = false }: ListingCardProps
           </span>
         )}
       </div>
-    </a>
+    </>
   );
 }

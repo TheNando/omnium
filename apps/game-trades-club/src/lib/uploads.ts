@@ -1,4 +1,4 @@
-type UploadStatus = "pending" | "uploading" | "uploaded" | "failed" | "cancelled";
+type UploadStatus = "pending" | "uploading" | "uploaded" | "failed";
 
 /** Tracks an image file and its upload progress for a listing. */
 export type UploadItem = {
@@ -6,13 +6,6 @@ export type UploadItem = {
   status: UploadStatus;
   error: string | null;
 };
-
-/** Marks queued uploads as cancelled without affecting in-progress uploads. */
-export function cancelPendingUploads(items: UploadItem[]) {
-  return items.map((item) =>
-    item.status === "pending" ? { ...item, status: "cancelled" as const } : item,
-  );
-}
 
 /** Creates pending upload records for selected files. */
 export function createUploadItems(files: File[]): UploadItem[] {

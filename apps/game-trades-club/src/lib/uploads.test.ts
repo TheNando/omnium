@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vite-plus/test";
-import { cancelPendingUploads, createUploadItems, runUploadQueue } from "./uploads";
+import { createUploadItems, runUploadQueue } from "./uploads";
 
 describe("runUploadQueue", () => {
   test("uploads sequentially and stops on the first failure", async () => {
@@ -51,18 +51,5 @@ describe("runUploadQueue", () => {
 
     expect(calls).toEqual(["back.png", "box.png"]);
     expect(result.map((item) => item.status)).toEqual(["uploaded", "uploaded", "uploaded"]);
-  });
-
-  test("marks remaining pending items as cancelled", () => {
-    const items = createUploadItems([
-      new File(["1"], "front.png", { type: "image/png" }),
-      new File(["2"], "back.png", { type: "image/png" }),
-    ]);
-    items[0] = { ...items[0], status: "uploaded" };
-
-    expect(cancelPendingUploads(items).map((item) => item.status)).toEqual([
-      "uploaded",
-      "cancelled",
-    ]);
   });
 });

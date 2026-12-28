@@ -8,7 +8,7 @@ vi.mock("@omnium/appwrite", () => ({
   },
 }));
 
-const { ListingCard } = await import("./ListingCard");
+const { ListingCard, ListingPreview } = await import("./ListingCard");
 type ListingCardData = import("./ListingCard").ListingCardData;
 
 const base: ListingCardData = {
@@ -47,6 +47,12 @@ describe("<ListingCard />", () => {
       "Playtime: 60–120 min",
       "Complexity: Medium",
     ]);
+  });
+
+  test("shows a price of 0 as Free", () => {
+    renderCard({ price: 0 });
+    expect(screen.getByText("Free")).toBeTruthy();
+    expect(screen.queryByText("$0")).toBeNull();
   });
 
   test("the link's text starts with the game name, before the cover badges", () => {
@@ -121,5 +127,27 @@ describe("<ListingCard />", () => {
     expect(coverClass(2)).toContain("bg-ink text-sun");
     expect(coverClass(3)).toContain("bg-sea");
     expect(coverClass(4)).toContain("bg-flame");
+  });
+});
+
+describe("<ListingPreview />", () => {
+  afterEach(() => cleanup());
+
+  test("shows placeholders until something is entered, and never links", () => {
+    render(<ListingPreview game={null} condition={null} price={null} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Your game" })).toBeTruthy();
+    expect(screen.getByText("$–")).toBeTruthy();
+    expect(screen.getByText("Pick a game to see its details")).toBeTruthy();
+  });
+
+  test("shows the game with its box art, condition and price", () => {
+    const game = { ...base, $id: "g1", name: "Catan", year: 1995, imageFileId: "art" };
+    const { container } = render(<ListingPreview game={game} condition="fair" price={0} />);
+    expect(screen.getByRole("heading", { name: "Catan" })).toBeTruthy();
+    expect(screen.getByText("Fair")).toBeTruthy();
+    expect(screen.getByText("Free")).toBeTruthy();
+    expect(screen.getByTitle("BoardGameGeek rating").textContent).toBe("BGG 7.8");
+    expect(container.querySelector("img")!.getAttribute("src")).toBe("https://img.test/game/art");
   });
 });
