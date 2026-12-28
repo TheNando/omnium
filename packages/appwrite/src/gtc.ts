@@ -4,6 +4,7 @@ import {
   ExecutionMethod,
   ID,
   ImageFormat,
+  ImageGravity,
   Permission,
   Query,
   Role,
@@ -32,6 +33,7 @@ import {
   messageSchema,
   metaSchema,
   offerMessageId,
+  profilePictureFileId,
   profileSchema,
   rankGameSearch,
   shopSchema,
@@ -147,6 +149,51 @@ export async function isAdmin(): Promise<boolean> {
   return teams.some((team) => team.$id === GTC_ADMIN_TEAM_ID);
 }
 
+/** A message to show when a profile picture couldn't be sent or removed. */
+function pictureErrorMessage(error: unknown, removing: boolean): string {
+  const { code, type } =
+    error instanceof AppwriteException ? error : { code: undefined, type: undefined };
+  if (code === 401) return "You're signed out. Sign in again to change your picture.";
+  if (code === 429) return "Too many attempts. Wait a few minutes and try again.";
+  if (type === "storage_invalid_file_size") return "That picture is too large. Try a smaller one.";
+  if (type === "storage_file_type_unsupported") return "Pictures must be JPG, PNG or WebP.";
+  return `Your picture ${removing ? "wasn't removed" : "didn't upload"}. Check your connection and try again.`;
+}
+
+/**
+ * Replaces the signed-in member's profile picture, or removes it when `file` is null. Throws an
+ * error with a message to show if that fails; the upload is then deleted. `onProgress` only runs
+ * for files large enough to be sent in parts.
+ */
+export async function setProfilePicture(
+  file: File | null,
+  userId: string,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<void> {
+  const bucketId = GTC_BUCKETS.profilePictures;
+  const fileId = file && ID.unique();
+  const cleaned = file && (await stripPhotoMetadata(file));
+  // Refused once the picture is in use, so this can't break one that was saved after all.
+  const discard = async () => {
+    if (fileId)
+      await appwrite()
+        .storage.deleteFile({ bucketId, fileId })
+        .catch(() => {});
+  };
+  let result: GtcActionResult;
+  try {
+    if (fileId && cleaned) await uploadOwnImage(bucketId, fileId, cleaned, userId, onProgress);
+    result = await runGtcAction({ action: "setProfilePicture", fileId });
+  } catch (cause) {
+    await discard();
+    throw new Error(pictureErrorMessage(cause, !file), { cause });
+  }
+  if (!result.ok) {
+    await discard();
+    throw new Error(`Your picture ${file ? "didn't save" : "wasn't removed"}. ${result.message}`);
+  }
+}
+
 /** The signed-in user, or null for visitors. Creates their public profile on first sight. */
 export async function getCurrentUser(): Promise<GtcUser | null> {
   let user;
@@ -199,11 +246,23 @@ function safeJson(text: string): unknown {
  */
 export async function uploadListingImage(file: File, userId: string): Promise<string> {
   const cleaned = await stripPhotoMetadata(file);
+  return uploadOwnImage(GTC_BUCKETS.listingImages, ID.unique(), cleaned, userId);
+}
+
+/** Uploads a file only the caller can delete, which is how the Function knows whose it is. */
+async function uploadOwnImage(
+  bucketId: string,
+  fileId: string,
+  cleaned: File,
+  userId: string,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<string> {
   const created = await appwrite().storage.createFile({
-    bucketId: GTC_BUCKETS.listingImages,
-    fileId: ID.unique(),
+    bucketId,
+    fileId,
     file: cleaned,
     permissions: [Permission.read(Role.user(userId)), Permission.delete(Role.user(userId))],
+    onProgress: reportBytes(cleaned, onProgress),
   });
   return created.$id;
 }
@@ -252,8 +311,17 @@ async function listAllRows<T>(tableId: string, queries: string[], schema: Parser
   }
 }
 
+/** Profiles as the app uses them: `avatarUrl` is an address the browser can load. */
+const shownProfileSchema: Parser<Profile> = {
+  parse: (row) => {
+    const profile = profileSchema.parse(row);
+    const fileId = profilePictureFileId(profile.avatarUrl);
+    return fileId ? { ...profile, avatarUrl: profilePictureUrl(fileId) } : profile;
+  },
+};
+
 export const getProfile = (userId: string): Promise<Profile | null> =>
-  getRow(GTC_TABLES.profiles, userId, profileSchema);
+  getRow(GTC_TABLES.profiles, userId, shownProfileSchema);
 
 /**
  * The member's linked BoardGameGeek account with its last synced counts, or null when none is
@@ -268,7 +336,7 @@ export async function getProfiles(userIds: string[]): Promise<Map<string, Profil
   const rows = await listRows(
     GTC_TABLES.profiles,
     [Query.equal("$id", unique), Query.limit(unique.length)],
-    profileSchema,
+    shownProfileSchema,
   );
   return new Map(rows.map((row) => [row.$id, row]));
 }
@@ -480,6 +548,12 @@ export async function updateShop(shopId: string, input: ShopInput): Promise<Shop
 
 export type UploadProgress = { loaded: number; total: number };
 
+/** Adapts `onProgress` to the SDK, which counts whole parts and can pass the end of the file. */
+const reportBytes = (file: File, onProgress?: (progress: UploadProgress) => void) =>
+  onProgress &&
+  (({ sizeUploaded }: { sizeUploaded: number }) =>
+    onProgress({ loaded: Math.min(sizeUploaded, file.size), total: file.size }));
+
 /** Uploads a ranks CSV (chunked for large files) and returns the file id. */
 export async function uploadRanksCsv(
   file: File,
@@ -489,13 +563,7 @@ export async function uploadRanksCsv(
     bucketId: GTC_BUCKETS.ranksUploads,
     fileId: ID.unique(),
     file,
-    onProgress: onProgress
-      ? (progress) =>
-          onProgress({
-            loaded: Math.min(progress.sizeUploaded, file.size),
-            total: file.size,
-          })
-      : undefined,
+    onProgress: reportBytes(file, onProgress),
   });
   return created.$id;
 }
@@ -665,6 +733,18 @@ export const listingThumbUrl = (fileId: string): string =>
     fileId,
     width: 200,
     quality: 78,
+    output: ImageFormat.Webp,
+  });
+
+/** A square cut from the middle, sharp at the largest size a profile shows it. */
+const profilePictureUrl = (fileId: string): string =>
+  appwrite().storage.getFilePreview({
+    bucketId: GTC_BUCKETS.profilePictures,
+    fileId,
+    width: 256,
+    height: 256,
+    gravity: ImageGravity.Center,
+    quality: 80,
     output: ImageFormat.Webp,
   });
 

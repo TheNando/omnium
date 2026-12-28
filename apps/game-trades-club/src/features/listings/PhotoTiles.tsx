@@ -14,7 +14,8 @@ const MAX_MB = MAX_IMAGE_BYTES / (1024 * 1024);
 export const PHOTO_HINT = `Up to ${MAX_LISTING_IMAGES} photos. JPG, PNG or WebP, ${MAX_MB} MB each. The first one is the cover.`;
 export const PHOTO_PRIVACY =
   "Photos are public, so anyone can see them on your listing. We remove location and other hidden details before upload.";
-const ACCEPT = [
+/** For a file input's `accept`. */
+export const ACCEPT = [
   ...ALLOWED_IMAGE_EXTENSIONS.map((extension) => `.${extension}`),
   ...ALLOWED_IMAGE_TYPES,
 ].join(",");

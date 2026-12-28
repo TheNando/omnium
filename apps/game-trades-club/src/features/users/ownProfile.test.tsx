@@ -1,23 +1,27 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { LocationProvider, Route, Router } from "preact-iso";
+import { MAX_IMAGE_BYTES } from "@omnium/schemas";
+
+type UploadProgress = { loaded: number; total: number };
 
 // The real router, query hooks and site header, over a pretend Appwrite.
 const EMAIL = "nando@example.com";
 let savedName: string;
+let savedPicture: string | null;
 let viewerId: string | null;
 let listings: unknown[];
 const gtc = {
   getCurrentUser: vi.fn(async () =>
     viewerId
-      ? { id: viewerId, email: EMAIL, name: savedName, avatarUrl: null, isAdmin: false }
+      ? { id: viewerId, email: EMAIL, name: savedName, avatarUrl: savedPicture, isAdmin: false }
       : null,
   ),
   getProfile: vi.fn(async (id: string) => ({
     $id: id,
     $createdAt: "2026-12-16T12:00:00.000Z",
     name: savedName,
-    avatarUrl: null,
+    avatarUrl: savedPicture,
   })),
   listListings: vi.fn(async () => listings),
   listConversations: vi.fn(async () => [] as unknown[]),
@@ -26,6 +30,11 @@ const gtc = {
   setDisplayName: vi.fn(async (name: string) => {
     savedName = name;
   }),
+  setProfilePicture: vi.fn(
+    async (file: File | null, _userId: string, _onProgress: (p: UploadProgress) => void) => {
+      savedPicture = file && `https://img.test/${file.name}`;
+    },
+  ),
   listingThumbUrl: (id: string) => id,
   gameThumbUrl: (id: string) => id,
 };
@@ -72,6 +81,7 @@ const listingsHeading = (name: string) => screen.findByRole("heading", { level: 
 beforeEach(() => {
   vi.clearAllMocks();
   savedName = "Nando Pena";
+  savedPicture = null;
   viewerId = "nando";
   listings = [game("Parkade")];
 });
@@ -101,7 +111,13 @@ describe("your tabs", () => {
     let answer = () => {};
     gtc.getCurrentUser.mockImplementationOnce(async () => {
       await new Promise<void>((resolve) => (answer = resolve));
-      return { id: "nando", email: EMAIL, name: savedName, avatarUrl: null, isAdmin: false };
+      return {
+        id: "nando",
+        email: EMAIL,
+        name: savedName,
+        avatarUrl: savedPicture,
+        isAdmin: false,
+      };
     });
     open("/users/nando/bgg");
     await screen.findByRole("heading", { level: 1, name: "Nando Pena" });
@@ -168,15 +184,15 @@ describe("your listings", () => {
   });
 });
 
-describe("editing your name", () => {
-  const nameField = () => screen.getByLabelText<HTMLInputElement>("Name");
-  const typeName = (value: string) => fireEvent.input(nameField(), { target: { value } });
-  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-  const openForm = async () => {
-    open("/users/nando");
-    fireEvent.click(await screen.findByRole("button", { name: "Edit profile" }));
-  };
+const nameField = () => screen.getByLabelText<HTMLInputElement>("Name");
+const typeName = (value: string) => fireEvent.input(nameField(), { target: { value } });
+const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const openForm = async () => {
+  open("/users/nando");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit profile" }));
+};
 
+describe("editing your name", () => {
   test("starts with your name, and shows your email as text", async () => {
     await openForm();
     expect(nameField().value).toBe("Nando Pena");
@@ -228,5 +244,145 @@ describe("editing your name", () => {
     expect(gtc.setDisplayName).not.toHaveBeenCalled();
     press("Edit profile");
     expect(nameField().value).toBe("Nando Pena");
+  });
+});
+
+describe("changing your picture", () => {
+  const OLD = "https://img.test/old.png";
+  const NEW = "https://img.test/new.png";
+  const image = (name = "new.png", type = "image/png") => new File(["x"], name, { type });
+  const pick = (label: string, file: File) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
+  const src = (element: Element) => element.querySelector("img")?.getAttribute("src") ?? null;
+  const siteHeader = () => src(screen.getByRole("button", { name: "Your account" }));
+  const profileHeader = () => src(screen.getByRole("region", { name: "Your profile" }));
+  const preview = () => src(screen.getByRole("group", { name: "Picture" }));
+
+  test("an uploaded one shows in the page and site headers without a reload", async () => {
+    await openForm();
+    expect(screen.queryByRole("button", { name: "Remove your picture" })).toBeNull();
+    const file = image();
+    pick("Upload a picture", file);
+    await waitFor(() => expect(preview()).toMatch(/^blob:/));
+    expect(siteHeader()).toBeNull();
+    press("Save changes");
+    await screen.findByRole("button", { name: "Edit profile" });
+    expect(gtc.setProfilePicture.mock.calls[0]!.slice(0, 2)).toEqual([file, "nando"]);
+    expect(gtc.setDisplayName).not.toHaveBeenCalled();
+    await waitFor(() => expect([profileHeader(), siteHeader()]).toEqual([NEW, NEW]));
+  });
+
+  test("a saved one can be changed", async () => {
+    savedPicture = OLD;
+    await openForm();
+    expect(preview()).toBe(OLD);
+    pick("Change picture", image());
+    press("Save changes");
+    await waitFor(() => expect(siteHeader()).toBe(NEW));
+  });
+
+  test("removing it brings the initial back", async () => {
+    savedPicture = OLD;
+    await openForm();
+    press("Remove your picture");
+    expect(preview()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Upload a picture"));
+    expect(gtc.setProfilePicture).not.toHaveBeenCalled();
+    press("Save changes");
+    await waitFor(() => expect(siteHeader()).toBeNull());
+    expect(gtc.setProfilePicture.mock.calls[0]![0]).toBeNull();
+    expect(screen.getByRole("button", { name: "Your account" }).textContent).toBe("N");
+  });
+
+  test("Cancel keeps the old one, and so does removing a new pick", async () => {
+    savedPicture = OLD;
+    await openForm();
+    press("Remove your picture");
+    press("Cancel");
+    await screen.findByRole("button", { name: "Edit profile" });
+    expect(profileHeader()).toBe(OLD);
+    expect(gtc.setProfilePicture).not.toHaveBeenCalled();
+  });
+
+  test("a new pick can be dropped again when there was none", async () => {
+    await openForm();
+    pick("Upload a picture", image());
+    press("Remove your picture");
+    press("Save changes");
+    await screen.findByRole("button", { name: "Edit profile" });
+    expect(gtc.setProfilePicture).not.toHaveBeenCalled();
+  });
+
+  const large = image("huge.png");
+  Object.defineProperty(large, "size", { value: MAX_IMAGE_BYTES + 1 });
+  test.each([
+    ["the wrong type", image("me.gif", "image/gif"), "me.gif isn't a JPG, PNG or WebP photo."],
+    ["too large", large, "huge.png is larger than 10 MB."],
+    ["empty", new File([], "me.png", { type: "image/png" }), "me.png is empty."],
+  ])("a file that is %s says so and keeps the old picture", async (_what, file, message) => {
+    savedPicture = OLD;
+    await openForm();
+    pick("Change picture", file);
+    expect(screen.getByRole("alert").textContent).toBe(message);
+    expect(preview()).toBe(OLD);
+    pick("Change picture", image());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("a failed upload says why, keeps the old picture, and can be retried", async () => {
+    savedPicture = OLD;
+    gtc.setProfilePicture.mockRejectedValueOnce(new Error("Your picture didn't upload."));
+    await openForm();
+    typeName("Zoe Pena");
+    pick("Change picture", image());
+    press("Save changes");
+    expect((await screen.findByRole("alert")).textContent).toBe("Your picture didn't upload.");
+    expect(siteHeader()).toBe(OLD);
+    expect(gtc.setDisplayName).not.toHaveBeenCalled();
+    expect(nameField().value).toBe("Zoe Pena");
+    press("Save changes");
+    await screen.findByRole("heading", { level: 1, name: "Zoe Pena" });
+    await waitFor(() => expect(siteHeader()).toBe(NEW));
+  });
+
+  test("when only the name fails, trying again doesn't upload twice", async () => {
+    gtc.setDisplayName.mockRejectedValueOnce(new Error("Too many attempts."));
+    await openForm();
+    typeName("Zoe Pena");
+    pick("Upload a picture", image());
+    press("Save changes");
+    expect((await screen.findByRole("alert")).textContent).toBe("Too many attempts.");
+    expect(preview()).toBe(NEW);
+    press("Save changes");
+    await screen.findByRole("heading", { level: 1, name: "Zoe Pena" });
+    expect(gtc.setProfilePicture).toHaveBeenCalledTimes(1);
+  });
+
+  test("shows progress and can't be changed while it saves", async () => {
+    let finish = () => {};
+    let report: (p: UploadProgress) => void = () => {};
+    gtc.setProfilePicture.mockImplementationOnce(async (_file, _userId, onProgress) => {
+      report = onProgress;
+      await new Promise<void>((resolve) => (finish = resolve));
+    });
+    await openForm();
+    pick("Upload a picture", image());
+    press("Save changes");
+    await screen.findByText("Uploading your picture…");
+    expect(screen.getByLabelText<HTMLInputElement>("Change picture").disabled).toBe(true);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    report({ loaded: 5, total: 8 });
+    const bar = await screen.findByRole("progressbar", { name: "Picture uploaded" });
+    expect(bar.getAttribute("aria-valuenow")).toBe("63");
+    finish();
+    await screen.findByRole("button", { name: "Edit profile" });
+  });
+
+  test("one that doesn't load falls back to the initial", async () => {
+    savedPicture = OLD;
+    open("/users/nando");
+    const account = await screen.findByRole("button", { name: "Your account" });
+    fireEvent.error(account.querySelector("img")!);
+    await waitFor(() => expect(account.textContent).toBe("N"));
   });
 });

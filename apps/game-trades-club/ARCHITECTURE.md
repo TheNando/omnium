@@ -17,7 +17,7 @@ flowchart LR
     Auth[Auth<br/>Email OTP]
     Teams[Team: admins]
     DB[(TablesDB: gtc)]
-    ST[(Storage<br/>listing-images<br/>game-images<br/>gtc-ranks-uploads)]
+    ST[(Storage<br/>listing-images<br/>profile-pictures<br/>game-images<br/>gtc-ranks-uploads)]
     RT[Realtime]
     FN["Function: gtc<br/>(trusted writes)"]
     RANKS["Function: gtc-game-ranks<br/>(admin CSV upload)"]
@@ -149,6 +149,23 @@ sequenceDiagram
 
 Owners can also add photos from the edit form, and remove them with `removeListingImage`. That makes the
 next photo the cover, then deletes the row, frees the slot and deletes the file.
+
+### Profile pictures
+
+"Edit profile" uploads to `profile-pictures` the same way: metadata removed, and rights only for the
+uploader. `setProfilePicture {fileId}` then checks, in this order:
+
+1. The file has `delete("user:<caller>")`. Appwrite lets members grant rights only to themselves, so this
+   proves who uploaded it.
+2. Its type, as Appwrite detected it. A refused file is deleted.
+3. The function replaces the file's rights with `read("user:<caller>")`. The member can't delete it any
+   more, and the function can still tell whose it is.
+4. `profiles.avatarUrl` changes to `profile-pictures/<fileId>`, only if it still holds the value that was
+   just read. `packages/appwrite` turns that into a preview URL when it reads a profile.
+5. The old file is deleted, if it is in this bucket and belongs to the caller.
+
+The old file goes last, so a profile never points at a deleted file. If a step fails, the new file is
+deleted, unless the profile may already use it. `fileId: null` removes the picture.
 
 ## 6. Messaging and unread state
 

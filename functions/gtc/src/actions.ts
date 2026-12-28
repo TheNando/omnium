@@ -2,6 +2,8 @@ import {
   ALLOWED_IMAGE_TYPES,
   MAX_LISTING_IMAGES,
   conversationPairKey,
+  profilePictureFileId,
+  profilePictureRef,
   type Conversation,
   type Game,
   type GtcActionResult,
@@ -42,7 +44,14 @@ import {
   save,
   withdrawOffer,
 } from "./offers.ts";
-import { ConflictError, MAX_WRITES, type Data, type Store, type Write } from "./store.ts";
+import {
+  ConflictError,
+  MAX_WRITES,
+  type Data,
+  type FileInfo,
+  type Store,
+  type Write,
+} from "./store.ts";
 
 export type { Deps } from "./common.ts";
 
@@ -336,6 +345,13 @@ async function deleteImages(deps: Deps, listingId: string) {
   for (const image of images) await tryDeleteFile(deps, image.fileId);
 }
 
+/**
+ * Whether this member uploaded the file and it isn't in use yet. Appwrite lets people grant rights
+ * only to themselves, and this Function takes this one away once it uses the file.
+ */
+const isUploader = (file: FileInfo, userId: string) =>
+  file.$permissions.includes(`delete("user:${userId}")`);
+
 /** A file left behind is logged; it never fails the action. */
 async function tryDeleteFile({ store, logError }: Deps, fileId: string) {
   try {
@@ -554,10 +570,98 @@ async function ensureProfile({ store }: Deps, userId: string): Promise<GtcAction
   if (!user) return fail("unauthorized", "Sign in first.");
   const existing = await store.getProfile(userId);
   const name = user.name || existing?.name || null;
-  if (!existing || existing.name !== name) {
-    await store.upsertProfile(userId, { name, avatarUrl: existing?.avatarUrl ?? null });
-  }
+  // Only the name, so this can't put back a picture that is being changed at the same time.
+  if (!existing) await store.createProfile(userId, { name, avatarUrl: null });
+  else if (existing.name !== name) await store.updateProfileName(userId, name);
   return done(userId, !existing);
+}
+
+// ---------------------------------------------------------------- profile pictures
+
+/** A picture left behind is logged; it never fails the action. */
+async function tryDeletePicture({ store, logError }: Deps, fileId: string) {
+  try {
+    await store.deletePicture(fileId);
+  } catch (error) {
+    logError(`Unable to delete picture ${fileId}: ${String(error)}`);
+  }
+}
+
+/** Deletes the file behind a replaced `avatarUrl`, if it is an upload of this member's. */
+async function deleteOldPicture(deps: Deps, avatarUrl: string | null, userId: string) {
+  const fileId = profilePictureFileId(avatarUrl);
+  if (!fileId) return;
+  try {
+    const file = await deps.store.getPicture(fileId);
+    if (!file) return;
+    if (file.$permissions.includes(`read("user:${userId}")`)) {
+      await deps.store.deletePicture(fileId);
+    } else {
+      deps.logError(`Picture ${fileId} was not deleted: it isn't ${userId}'s`);
+    }
+  } catch (error) {
+    deps.logError(`Unable to delete picture ${fileId}: ${String(error)}`);
+  }
+}
+
+/**
+ * Points the profile at an uploaded picture, or at none. The old file is deleted only after the
+ * profile has let go of it, so a profile never points at a deleted file.
+ */
+async function setProfilePicture(
+  deps: Deps,
+  fileId: string | null,
+  userId: string,
+): Promise<GtcActionResult> {
+  const { store } = deps;
+  const discard = async (failure: Failure) => {
+    if (fileId) await tryDeletePicture(deps, fileId);
+    return failure;
+  };
+  if (fileId) {
+    const file = await store.getPicture(fileId);
+    // Any other file is left alone.
+    if (!file || !isUploader(file, userId)) {
+      return fail("not_found", "We couldn't find the picture you uploaded.");
+    }
+    if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.mimeType)) {
+      return discard(fail("invalid_request", "Pictures must be JPG, PNG or WebP."));
+    }
+  }
+
+  const next = fileId && profilePictureRef(fileId);
+  let previous: string | null = null;
+  try {
+    const ensured = await ensureProfile(deps, userId);
+    if (!ensured.ok) return await discard(ensured);
+    if (fileId) await store.claimPicture(fileId, userId);
+    // Another tab may be changing it too. Each request deletes only the picture it replaced.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      previous = (await store.getProfile(userId))?.avatarUrl ?? null;
+      if (previous === next) return done(userId);
+      if (await store.replaceAvatarUrl(userId, previous, next)) {
+        await deleteOldPicture(deps, previous, userId);
+        return done(userId);
+      }
+    }
+    return await discard(fail("conflict", "It was also changed somewhere else. Try again."));
+  } catch (error) {
+    deps.logError(`Unable to set the picture of ${userId}: ${String(error)}`);
+  }
+
+  // The change may have been saved even though the answer was an error.
+  const failure = fail("internal", "Something went wrong. Try again.");
+  let current: string | null;
+  try {
+    current = (await store.getProfile(userId))?.avatarUrl ?? null;
+  } catch (error) {
+    // The profile may be using the new file, so it stays.
+    deps.logError(`Unable to check the picture of ${userId} (${next}): ${String(error)}`);
+    return failure;
+  }
+  if (current !== next) return discard(failure);
+  if (previous !== next) await deleteOldPicture(deps, previous, userId);
+  return done(userId);
 }
 
 // ---------------------------------------------------------------- BoardGameGeek collection
@@ -646,6 +750,8 @@ export async function runAction(
   switch (action.action) {
     case "ensureProfile":
       return ensureProfile(deps, userId);
+    case "setProfilePicture":
+      return setProfilePicture(deps, action.fileId, userId);
     case "createListing":
       return createListing(deps, action.listing, userId);
     case "updateListing":

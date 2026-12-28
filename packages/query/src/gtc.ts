@@ -364,6 +364,32 @@ export function useSetDisplayName() {
   });
 }
 
+/**
+ * Changes the signed-in member's profile picture, or removes it with null. Done once the new one
+ * shows everywhere on the page. `progress` is 0..1, or null until part of a large file is in.
+ */
+export function useSetProfilePicture() {
+  const queryClient = useQueryClient();
+  const userId = useViewerId();
+  const [progress, setProgress] = useState<number | null>(null);
+  const mutation = useMutation({
+    mutationFn: async (file: File | null) => {
+      if (!userId) throw new Error("You're signed out. Sign in again to change your picture.");
+      try {
+        await gtc.setProfilePicture(file, userId, ({ loaded, total }) =>
+          setProgress(loaded / total),
+        );
+      } finally {
+        setProgress(null);
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: gtcKeys.all }),
+    // It may have been saved even though the answer got lost.
+    onError: () => void queryClient.invalidateQueries({ queryKey: gtcKeys.all }),
+  });
+  return { ...mutation, progress };
+}
+
 export function useSignOut() {
   const queryClient = useQueryClient();
   return useMutation({

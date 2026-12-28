@@ -2,6 +2,7 @@ import type { GtcUser } from "@omnium/appwrite";
 import type { Listing, Profile } from "@omnium/schemas";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { PictureOrInitial } from "../../components/Avatar";
 import { MessageForm, MessageSent } from "../../components/MessageForm";
 import { Button, CARD } from "../../components/ui";
 import { firstName, formatMemberSince } from "../../lib/format";
@@ -53,23 +54,19 @@ export function ProfileHeader({ profile, listings, me, children }: Props) {
       />
       <div class={WRAP}>
         {isOwner && editing ? (
-          <EditProfileForm name={profile.name} email={me.email} onClose={() => setEditing(false)} />
+          <EditProfileForm
+            name={profile.name}
+            pictureUrl={profile.avatarUrl}
+            email={me.email}
+            onClose={() => setEditing(false)}
+          />
         ) : (
           <div class={WHO}>
             <span
               aria-hidden="true"
               class={`${PICTURE} font-display grid place-items-center overflow-hidden bg-sun text-[38px] leading-none font-extrabold text-ink sm:text-[56px]`}
             >
-              {profile.avatarUrl ? (
-                <img
-                  src={profile.avatarUrl}
-                  alt=""
-                  referrerpolicy="no-referrer"
-                  class="size-full object-cover"
-                />
-              ) : (
-                name.slice(0, 1).toUpperCase()
-              )}
+              <PictureOrInitial name={name} imageUrl={profile.avatarUrl} />
             </span>
             <div class="min-w-0 flex-[1_1_200px]">
               <h1 class="font-display m-0 text-[32px] leading-[1.05] font-extrabold wrap-anywhere sm:text-5xl">

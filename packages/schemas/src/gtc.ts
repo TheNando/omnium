@@ -22,6 +22,7 @@ export const GTC_TABLES = {
 export const GTC_BUCKETS = {
   listingImages: "listing-images",
   gameImages: "game-images",
+  profilePictures: "profile-pictures",
   ranksUploads: "gtc-ranks-uploads",
 } as const;
 export const GTC_RANKS_FUNCTION_ID = "gtc-game-ranks";
@@ -197,6 +198,8 @@ export type ShopInput = z.infer<typeof shopInputSchema>;
 
 export const messageTextSchema = requiredText("text", MAX_MESSAGE_LENGTH);
 const idSchema = requiredText("id", MAX_IDENTIFIER_LENGTH);
+/** Exactly what Appwrite allows, so the id can't be a path to a file in another bucket. */
+const fileIdSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/, "Invalid file id");
 
 export const gameSearchSchema = z.object({
   q: z.string().trim().max(200).optional().default(""),
@@ -260,8 +263,19 @@ const intArray = z
   .nullable()
   .transform((value) => value ?? []);
 
+/**
+ * `avatarUrl` holds a `profilePictureRef`, or a full URL for a picture stored elsewhere. Read
+ * profiles with `packages/appwrite`, which turns both into a URL.
+ */
 export const profileSchema = z.object({ ...rowBase, name: nStr, avatarUrl: nStr });
 export type Profile = z.infer<typeof profileSchema>;
+
+const PICTURE_REF_PREFIX = `${GTC_BUCKETS.profilePictures}/`;
+/** An uploaded picture as stored in a profile's `avatarUrl`: no address, since that can change. */
+export const profilePictureRef = (fileId: string): string => PICTURE_REF_PREFIX + fileId;
+/** The file id in a `profilePictureRef`, or null for anything else. */
+export const profilePictureFileId = (avatarUrl: string | null): string | null =>
+  avatarUrl?.startsWith(PICTURE_REF_PREFIX) ? avatarUrl.slice(PICTURE_REF_PREFIX.length) : null;
 
 /** The name other members see. Stored as the Appwrite account name and copied into `profiles`. */
 export const displayNameSchema = z
@@ -533,6 +547,8 @@ const answer = {
 /** Body of an execution of the `gtc` Function. */
 export const gtcActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("ensureProfile") }),
+  // A file the caller uploaded to the profile-pictures bucket, or null to remove the picture.
+  z.object({ action: z.literal("setProfilePicture"), fileId: fileIdSchema.nullable() }),
   z.object({ action: z.literal("createListing"), listing: createListingInputSchema }),
   z.object({
     action: z.literal("updateListing"),

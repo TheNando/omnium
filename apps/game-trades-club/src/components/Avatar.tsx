@@ -1,6 +1,24 @@
+import { useState } from "preact/hooks";
 import { cx } from "./ui";
 
 const COLORS = ["bg-sun", "bg-sea", "bg-line", "bg-mint"];
+
+type PictureProps = { name: string; imageUrl: string | null | undefined };
+
+/** A member's picture, or their initial without one or when it doesn't load. Fills its parent. */
+export function PictureOrInitial({ name, imageUrl }: PictureProps) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (!imageUrl || imageUrl === failedUrl) return <>{name.slice(0, 1).toUpperCase()}</>;
+  return (
+    <img
+      src={imageUrl}
+      alt=""
+      referrerpolicy="no-referrer"
+      class="size-full object-cover"
+      onError={() => setFailedUrl(imageUrl)}
+    />
+  );
+}
 
 type Props = {
   /** Picks the color, so a person keeps theirs. */
@@ -20,11 +38,7 @@ export function Avatar({ id, name, imageUrl }: Props) {
         COLORS[sum % COLORS.length],
       )}
     >
-      {imageUrl ? (
-        <img src={imageUrl} alt="" referrerpolicy="no-referrer" class="size-full object-cover" />
-      ) : (
-        name.slice(0, 1).toUpperCase()
-      )}
+      <PictureOrInitial name={name} imageUrl={imageUrl} />
     </span>
   );
 }

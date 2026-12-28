@@ -3,6 +3,7 @@ import type { TargetedKeyboardEvent, TargetedMouseEvent } from "preact";
 import { useLocation } from "preact-iso";
 import { useMe, useSignOut, useUnreadCount } from "@omnium/query";
 import { signInHref } from "../lib/signIn";
+import { PictureOrInitial } from "./Avatar";
 import { LogoMark } from "./LogoMark";
 import { Button, cx } from "./ui";
 
@@ -353,18 +354,12 @@ function ProfileMenu({ user, unreadCount }: { user: User; unreadCount: number })
         }}
         class="grid size-11 cursor-pointer place-items-center overflow-hidden rounded-full border-2 border-ink bg-surface text-ink"
       >
-        {user.avatarUrl ? (
-          <img
-            src={user.avatarUrl}
-            alt=""
-            referrerpolicy="no-referrer"
-            class="size-full object-cover"
-          />
-        ) : (
-          <span class="font-display text-lg font-extrabold" aria-hidden="true">
-            {displayName.slice(0, 1).toUpperCase()}
-          </span>
-        )}
+        <span
+          class="font-display grid size-full place-items-center text-lg font-extrabold"
+          aria-hidden="true"
+        >
+          <PictureOrInitial name={displayName} imageUrl={user.avatarUrl} />
+        </span>
       </button>
 
       {open && (

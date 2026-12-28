@@ -1,11 +1,11 @@
 import type { ListingDetail } from "@omnium/appwrite";
+import { PictureOrInitial } from "../../components/Avatar";
 import { formatMemberSince } from "../../lib/format";
 
 type Props = { listing: ListingDetail; sellerLabel: string };
 
 /** Who is selling, linking to their profile. */
 export function SellerCard({ listing, sellerLabel }: Props) {
-  const avatarUrl = listing.seller?.avatarUrl;
   return (
     <a
       href={`/users/${listing.userId}`}
@@ -15,11 +15,7 @@ export function SellerCard({ listing, sellerLabel }: Props) {
         aria-hidden="true"
         class="font-display grid size-[52px] shrink-0 place-items-center overflow-hidden rounded-full border-2 border-ink bg-sun text-2xl font-extrabold"
       >
-        {avatarUrl ? (
-          <img src={avatarUrl} alt="" referrerpolicy="no-referrer" class="size-full object-cover" />
-        ) : (
-          sellerLabel.slice(0, 1).toUpperCase()
-        )}
+        <PictureOrInitial name={sellerLabel} imageUrl={listing.seller?.avatarUrl} />
       </span>
       <span class="min-w-0">
         <span class="font-display block text-xl font-bold break-words">{sellerLabel}</span>

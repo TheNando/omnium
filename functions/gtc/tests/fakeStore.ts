@@ -61,6 +61,7 @@ export class FakeStore implements Store {
   listings = new Map<string, Listing>();
   images: ListingImage[] = [];
   files = new Map<string, FileInfo>();
+  pictures = new Map<string, FileInfo>();
   conversations = new Map<string, Conversation>();
   offerMessages = new Map<string, Message>();
   deals = new Map<string, ListingDeal>();
@@ -106,8 +107,11 @@ export class FakeStore implements Store {
       }),
     );
   }
-  addFile(id: string, ownerId: string, mimeType = "image/png") {
-    this.files.set(id, {
+  addPicture(id: string, ownerId: string, mimeType?: string) {
+    this.addFile(id, ownerId, mimeType, this.pictures);
+  }
+  addFile(id: string, ownerId: string, mimeType = "image/png", files = this.files) {
+    files.set(id, {
       $id: id,
       $permissions: [`read("user:${ownerId}")`, `delete("user:${ownerId}")`],
       mimeType,
@@ -123,8 +127,28 @@ export class FakeStore implements Store {
   async getProfile(userId: string) {
     return this.profiles.get(userId) ?? null;
   }
-  async upsertProfile(userId: string, data: Data<Profile>) {
-    this.profiles.set(userId, row(userId, data));
+  async createProfile(userId: string, data: Data<Profile>) {
+    if (!this.profiles.has(userId)) this.profiles.set(userId, row(userId, data));
+  }
+  async updateProfileName(userId: string, name: string | null) {
+    this.profiles.set(userId, { ...this.profiles.get(userId)!, name });
+  }
+  async replaceAvatarUrl(userId: string, from: string | null, to: string | null) {
+    const profile = this.profiles.get(userId);
+    if (!profile || profile.avatarUrl !== from) return false;
+    this.profiles.set(userId, { ...profile, avatarUrl: to });
+    return true;
+  }
+  async getPicture(fileId: string) {
+    return this.pictures.get(fileId) ?? null;
+  }
+  async claimPicture(fileId: string, userId: string) {
+    const file = this.pictures.get(fileId);
+    if (!file) throw new Error("File not found");
+    file.$permissions = [`read("user:${userId}")`];
+  }
+  async deletePicture(fileId: string) {
+    this.pictures.delete(fileId);
   }
   async getBggAccount(userId: string) {
     return this.bggAccounts.get(userId) ?? null;
