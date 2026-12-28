@@ -9,6 +9,7 @@ import { firstName } from "../../lib/format";
 import { OfferPill } from "../threads/OfferPill";
 import { offerNote } from "../threads/offerNote";
 import { isMyTurn, offerSummary, standing } from "../threads/standing";
+import { PrivateSection } from "./PrivateSection";
 import { LoadFailed, NothingYet } from "./ProfileStates";
 
 const FILTERS = [
@@ -66,7 +67,6 @@ export function OffersTab() {
   const { data: me } = useMe();
   const query = useInboxThreads();
   const [filter, setFilter] = useState<Filter>("all");
-  const headingId = useId();
 
   const offers =
     me && query.data ? query.data.flatMap((thread) => readOffer(thread, me.id) ?? []) : undefined;
@@ -75,19 +75,7 @@ export function OffersTab() {
   );
 
   return (
-    <section aria-labelledby={headingId}>
-      <div class="mb-[22px] flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <h2
-          id={headingId}
-          class="font-display m-0 text-[27px] leading-[1.1] font-extrabold sm:text-[32px]"
-        >
-          Offers and deals
-        </h2>
-        <p class="m-0 inline-flex items-center gap-[7px] text-[15px] font-semibold text-ink-muted">
-          <LockIcon />
-          Only you can see this
-        </p>
-      </div>
+    <PrivateSection title="Offers and deals">
       {offers && shown ? (
         offers.length === 0 ? (
           <NothingYet
@@ -142,7 +130,7 @@ export function OffersTab() {
           </div>
         </div>
       )}
-    </section>
+    </PrivateSection>
   );
 }
 
@@ -187,19 +175,3 @@ function Row({ thread, summary, isSeller, note }: OfferRow) {
     </li>
   );
 }
-
-const LockIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    class="size-[17px] shrink-0"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2.2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <rect x="4" y="11" width="16" height="10" rx="2" />
-    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-  </svg>
-);

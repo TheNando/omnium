@@ -22,7 +22,7 @@ vi.mock("@omnium/query", () => ({
   useExistingConversation: () => ({ data: null }),
   useGtcAction: () => ({ isPending: false, error: null, mutate: send }),
 }));
-vi.mock("./BggSection", () => ({ BggSection: () => <p>BGG account</p> }));
+vi.mock("./BggTab", () => ({ BggTab: () => <p>BGG account</p> }));
 
 const { UsersPage } = await import("./UsersPage");
 

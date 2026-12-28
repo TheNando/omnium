@@ -1,6 +1,6 @@
 import type { ComponentType } from "preact";
 import { cx } from "../../components/ui";
-import { BggSection } from "./BggSection";
+import { BggTab } from "./BggTab";
 import { OffersTab, WaitingCount } from "./OffersTab";
 
 type PrivateTab = {
@@ -15,7 +15,7 @@ type PrivateTab = {
 /** Tabs after Listings that only the member sees. Adding one here gives it a tab and a URL. */
 export const PRIVATE_TABS: PrivateTab[] = [
   { slug: "offers", label: "Offers and deals", Content: OffersTab, Badge: WaitingCount },
-  { slug: "bgg", label: "BoardGameGeek", Content: BggSection },
+  { slug: "bgg", label: "BoardGameGeek", Content: BggTab },
 ];
 
 const TAB =
