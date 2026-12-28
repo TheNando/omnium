@@ -3,21 +3,29 @@ import type { ComponentChildren } from "preact";
 import { Button, CARD } from "../../components/ui";
 import { firstName } from "../../lib/format";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { BggSection } from "./BggSection";
+import { NotFoundPage } from "../NotFoundPage";
 import { ProfileHeader, ProfileHeaderSkeleton } from "./ProfileHeader";
 import { ListingsSkeleton, ProfileListings } from "./ProfileListings";
+import { PRIVATE_TABS, ProfileTabs } from "./ProfileTabs";
 
 const BODY =
   "mx-auto flex max-w-[1280px] flex-col gap-12 px-4 pt-6 pb-14 sm:px-6 sm:pt-9 sm:pb-24 lg:px-8";
 
-/** A member's public profile and listings. */
-export function UsersPage({ id = "" }: { id?: string }) {
+type Props = {
+  id?: string;
+  /** Slug of a private tab. Listings has none. */
+  tab?: string;
+};
+
+/** A member's public profile and listings, plus the tabs only they see on their own. */
+export function UsersPage({ id = "", tab }: Props) {
+  if (tab && !PRIVATE_TABS.some(({ slug }) => slug === tab)) return <NotFoundPage />;
   // The key gives each member their own message draft and status filter.
-  return <MemberPage key={id} id={id} />;
+  return <MemberPage key={id} id={id} tab={tab} />;
 }
 
-function MemberPage({ id }: { id: string }) {
-  const { data: me } = useMe();
+function MemberPage({ id, tab }: { id: string; tab: string | undefined }) {
+  const { data: me, isError: meFailed } = useMe();
   const profileQuery = useProfile(id);
   const listingsQuery = useListings({ userId: id }, { enabled: !!id });
   const profile = profileQuery.data;
@@ -55,18 +63,28 @@ function MemberPage({ id }: { id: string }) {
   }
 
   const isOwner = me?.id === profile.$id;
+  const privateTab = PRIVATE_TABS.find(({ slug }) => slug === tab);
+  // Everyone else gets the listings, so wait to know who is looking instead of flashing them.
+  const checkingViewer = privateTab && me === undefined && !meFailed;
   return (
     <>
-      <ProfileHeader profile={profile} listings={listingsQuery.data} me={me} />
+      <ProfileHeader profile={profile} listings={listingsQuery.data} me={me}>
+        {isOwner ? <ProfileTabs userId={id} current={tab} /> : null}
+      </ProfileHeader>
       <div class={BODY}>
-        <ProfileListings
-          name={firstName(profile.name)}
-          isOwner={isOwner}
-          listings={listingsQuery.data}
-          failed={listingsQuery.isError}
-          onRetry={() => void listingsQuery.refetch()}
-        />
-        {isOwner ? <BggSection /> : null}
+        {checkingViewer ? (
+          <ListingsSkeleton />
+        ) : isOwner && privateTab ? (
+          <privateTab.Content />
+        ) : (
+          <ProfileListings
+            name={firstName(profile.name)}
+            isOwner={isOwner}
+            listings={listingsQuery.data}
+            failed={listingsQuery.isError}
+            onRetry={() => void listingsQuery.refetch()}
+          />
+        )}
       </div>
     </>
   );

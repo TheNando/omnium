@@ -227,6 +227,6 @@ describe("what only the member sees", () => {
     expect(screen.getByRole("link", { name: "Sell a game" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Message/ })).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "Your listings" })).toBeTruthy();
-    expect(screen.getByText("BGG account")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Edit profile" })).toBeTruthy();
   });
 });

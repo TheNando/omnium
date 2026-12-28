@@ -1,0 +1,108 @@
+import { useSetDisplayName } from "@omnium/query";
+import { displayNameSchema } from "@omnium/schemas";
+import { useEffect, useId, useRef, useState } from "preact/hooks";
+import { Button, CARD, errorClass, fieldClass, hintClass, labelClass } from "../../components/ui";
+import { errorMessage } from "../../lib/format";
+
+type Props = {
+  /** The saved name, or null when the member has none yet. */
+  name: string | null;
+  email: string;
+  /** Closes the form, after a save or on Cancel. */
+  onClose: () => void;
+};
+
+/** Card for changing your own name, shown in the profile band. */
+export function EditProfileForm({ name: savedName, email, onClose }: Props) {
+  const id = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(savedName ?? "");
+  const [invalid, setInvalid] = useState("");
+  const save = useSetDisplayName();
+  const saving = save.isPending;
+
+  useEffect(() => nameRef.current?.focus(), []);
+
+  const handleSubmit = (event: Event) => {
+    event.preventDefault();
+    if (saving) return;
+    const parsed = displayNameSchema.safeParse(name);
+    if (!parsed.success) {
+      save.reset();
+      setInvalid(parsed.error.issues[0]?.message ?? "Enter a name.");
+      nameRef.current?.focus();
+      return;
+    }
+    save.mutate(parsed.data, { onSuccess: onClose });
+  };
+
+  return (
+    <form
+      noValidate
+      aria-labelledby={`${id}-title`}
+      class={`${CARD} my-5 max-w-[760px] text-ink sm:my-8`}
+      onSubmit={handleSubmit}
+    >
+      <h1
+        id={`${id}-title`}
+        class="font-display mt-0 mb-[18px] text-[26px] leading-tight font-extrabold"
+      >
+        Edit your profile
+      </h1>
+
+      <label class={labelClass} for={`${id}-name`}>
+        Name
+      </label>
+      <input
+        ref={nameRef}
+        id={`${id}-name`}
+        class={`${fieldClass} h-12`}
+        type="text"
+        autoComplete="name"
+        maxLength={50}
+        value={name}
+        readOnly={saving}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={`${id}-name-note`}
+        onInput={(event) => {
+          setName(event.currentTarget.value);
+          setInvalid("");
+        }}
+      />
+      <p id={`${id}-name-note`} class={`${invalid ? errorClass : hintClass} mt-2 mb-0`}>
+        {invalid || "Everyone sees this on your listings and in messages."}
+      </p>
+
+      <dl class="mt-5 mb-0">
+        <dt class={labelClass}>Sign-in email</dt>
+        <dd class="m-0 text-base font-semibold wrap-anywhere">{email}</dd>
+        <dd class={`${hintClass} mx-0 mt-1 mb-0`}>Only you can see this.</dd>
+      </dl>
+
+      {save.error ? (
+        <p
+          role="alert"
+          class="mt-[18px] mb-0 rounded-xl border-2 border-flame-strong bg-white px-4 py-3 text-[15px] leading-normal font-semibold text-flame-strong"
+        >
+          {errorMessage(save.error, "Your name didn't save. Try again.")}
+        </p>
+      ) : null}
+
+      <div class="mt-[18px] flex flex-wrap gap-3">
+        <Button type="submit" size="lg" shadow="flame" class="flex-auto" disabled={saving}>
+          {saving ? "Saving…" : "Save changes"}
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
+          shadow="none"
+          class="flex-auto"
+          disabled={saving}
+          onClick={onClose}
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}

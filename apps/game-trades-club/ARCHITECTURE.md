@@ -187,14 +187,14 @@ sequenceDiagram
   participant FN as gtc Function
   participant DB as TablesDB
   participant BGG
-  M->>App: BGG username on own /users/:id
+  M->>App: BGG username on own /users/:id/bgg
   App->>FN: setBggUsername {username}
   FN->>BGG: collection?username=…&subtype=boardgame
   loop while 202 (collection being prepared), about 20 s
     FN->>BGG: retry
   end
   FN->>DB: upsert bggAccounts row (read user:id) with owned / for trade counts
-  Note over App,FN: Each later visit to the profile sends refreshBggCollection (at most one BGG fetch a minute)
+  Note over App,FN: Each later visit to the tab sends refreshBggCollection (at most one BGG fetch a minute)
   M->>App: Import For Trade games (/import/bgg)
   App->>FN: listBggTrades
   FN->>BGG: collection
@@ -258,7 +258,8 @@ flowchart TD
   H["/ Home"] --> BR["/browse"]
   BR --> LD["/listings/:id"]
   LD --> UP["/users/:id"]
-  UP -->|own profile, BGG linked| BI["/import/bgg"]
+  UP -->|own profile| UB["/users/:id/bgg"]
+  UB -->|BGG linked| BI["/import/bgg"]
   LD -->|Message seller| IN["/inbox/:id"]
   HDR[Header] --> IN0["/inbox"] --> IN
   HDR --> AL["/add-listing"]
