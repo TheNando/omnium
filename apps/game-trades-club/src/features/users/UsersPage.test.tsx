@@ -18,6 +18,7 @@ vi.mock("@omnium/query", () => ({
   useProfile: () => ({ isError: false, ...profile, refetch: refetchProfile }),
   useListings: () => ({ isError: false, ...listings, refetch: refetchListings }),
   useUnreadListingIds: () => new Set(),
+  useInboxThreads: () => ({ data: [] }),
   useExistingConversation: () => ({ data: null }),
   useGtcAction: () => ({ isPending: false, error: null, mutate: send }),
 }));

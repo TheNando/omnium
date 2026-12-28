@@ -29,6 +29,7 @@ The app does not call the Appwrite SDK directly. Data access goes through worksp
 | `/add-listing`         | Create a listing           |                                               |
 | `/inbox`, `/inbox/:id` | Conversations              |                                               |
 | `/users/:id`           | User profile               | On your own you can edit your name.           |
+| `/users/:id/offers`    | Your offers and deals      | Private tab; everyone else sees the listings. |
 | `/users/:id/bgg`       | Your BGG link              | Private tab; everyone else sees the listings. |
 | `/import/bgg`          | Import For Trade games     | Signed-in members with a linked BGG account.  |
 | `/shops`               | Pickup shops map and list  |                                               |

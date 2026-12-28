@@ -79,6 +79,39 @@ describe("listInboxThreads", () => {
     expect(await statuses()).toEqual({ open: undefined, missing: undefined, deleted: null });
   });
 
+  test("adds the message behind each offer, and the replaced amount while it is live", async () => {
+    const message = (id: string, offerPreviousAmount: number | null) => ({
+      ...base,
+      $id: `${id}.2`,
+      conversationId: id,
+      senderId: "them",
+      text: "Offered $12",
+      kind: "change",
+      offerVersion: 2,
+      offerAmount: 1200,
+      offerPreviousAmount,
+      note: null,
+    });
+    rows["conversations"] = [
+      conversation("live", "l1", { offerState: "live", offerVersion: 2 }),
+      conversation("ended", null, { offerState: "rejected", offerVersion: 2 }),
+      conversation("unrecorded", "l1", { offerState: "traded", offerVersion: 5 }),
+      conversation("question", "l1"),
+    ];
+    rows["messages"] = [message("live", 1000), message("ended", null)];
+    const threads = await listInboxThreads("me");
+    expect(threads.map((t) => [t.$id, t.offerMessage?.$id ?? null, t.offerPreviousAmount])).toEqual(
+      [
+        ["live", "live.2", 1000],
+        ["ended", "ended.2", null],
+        ["unrecorded", null, null],
+        ["question", null, null],
+      ],
+    );
+    const asked = listRows.mock.calls.find(([{ tableId }]) => tableId === "messages")![0].queries;
+    expect(asked[0]).toContain('"values":["live.2","ended.2","unrecorded.5"]');
+  });
+
   test("fails when the conversations don't load", async () => {
     rows["conversations"] = new Error("offline");
     await expect(listInboxThreads("me")).rejects.toThrow("offline");

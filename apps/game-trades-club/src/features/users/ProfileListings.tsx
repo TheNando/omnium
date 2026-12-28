@@ -2,7 +2,8 @@ import { useUnreadListingIds } from "@omnium/query";
 import { LISTING_STATUS_VALUES, STATUS_LABELS, type Listing } from "@omnium/schemas";
 import { useState } from "preact/hooks";
 import { ListingCard } from "../../components/ListingCard";
-import { Button, LinkButton, ToggleToken } from "../../components/ui";
+import { Button, ToggleToken } from "../../components/ui";
+import { LoadFailed, NothingYet } from "./ProfileStates";
 
 const GRID =
   "m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,270px),1fr))] gap-6 p-0";
@@ -69,13 +70,7 @@ export function ProfileListings({ name, isOwner, listings, failed, onRetry }: Pr
       ) : listings ? (
         <NoListings name={name} isOwner={isOwner} />
       ) : failed ? (
-        <div
-          role="alert"
-          class="max-w-[520px] rounded-xl border-2 border-flame-strong bg-white px-4 py-3 text-[15px] font-semibold text-flame-strong"
-        >
-          <p class="m-0">These games didn't load.</p>
-          <LinkButton onClick={onRetry}>Try again</LinkButton>
-        </div>
+        <LoadFailed text="These games didn't load." onRetry={onRetry} />
       ) : (
         <div role="status">
           <span class="sr-only">Loading games</span>
@@ -87,33 +82,22 @@ export function ProfileListings({ name, isOwner, listings, failed, onRetry }: Pr
 }
 
 function NoListings({ name, isOwner }: Pick<Props, "name" | "isOwner">) {
-  return (
-    <div class="max-w-[520px] rounded-2xl border-2 border-dashed border-ink px-6 py-7">
-      <h3 class="font-display m-0 text-[22px] leading-[1.2] font-extrabold">
-        {isOwner
-          ? "You haven't listed anything yet"
-          : `${name ?? "This member"} has nothing for sale right now`}
-      </h3>
-      {isOwner ? (
-        <p class="mt-2.5 mb-0 text-[15px] leading-[1.55]">
-          List one game, or bring in the ones you marked For Trade on BoardGameGeek.
-        </p>
-      ) : null}
-      <div class="mt-[18px] flex flex-wrap gap-3">
-        {isOwner ? (
-          <>
-            <Button href="/add-listing">Sell a game</Button>
-            <Button href="/import/bgg" variant="secondary" shadow="none">
-              Import from BGG
-            </Button>
-          </>
-        ) : (
-          <Button href="/browse" variant="secondary" shadow="none">
-            Browse other games
-          </Button>
-        )}
-      </div>
-    </div>
+  return isOwner ? (
+    <NothingYet
+      title="You haven't listed anything yet"
+      text="List one game, or bring in the ones you marked For Trade on BoardGameGeek."
+    >
+      <Button href="/add-listing">Sell a game</Button>
+      <Button href="/import/bgg" variant="secondary" shadow="none">
+        Import from BGG
+      </Button>
+    </NothingYet>
+  ) : (
+    <NothingYet title={`${name ?? "This member"} has nothing for sale right now`}>
+      <Button href="/browse" variant="secondary" shadow="none">
+        Browse other games
+      </Button>
+    </NothingYet>
   );
 }
 
