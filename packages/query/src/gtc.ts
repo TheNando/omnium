@@ -37,7 +37,10 @@ export const gtcKeys = {
   },
 };
 
-/** Thrown when the `gtc` Function refuses an action. `kind` is its error code. */
+/**
+ * Thrown when the `gtc` Function refuses an action, or a photo can't be sent. The message can be
+ * shown, and `kind` is the error code.
+ */
 export class GtcActionError extends Error {
   kind: string;
   constructor(message: string, kind: string) {
@@ -239,7 +242,10 @@ export function useAddListingImage() {
     mutationFn: async ({ listingId, file }: { listingId: string; file: File }) => {
       if (!userId)
         throw new GtcActionError("You must sign in before uploading images.", "unauthorized");
-      const fileId = await gtc.uploadListingImage(file, userId);
+      const fileId = await gtc.uploadListingImage(file, userId).catch((error: unknown) => {
+        if (!(error instanceof gtc.PhotoMetadataError)) throw error;
+        throw new GtcActionError(error.message, "invalid_request");
+      });
       try {
         return await action.mutateAsync({ action: "addListingImage", listingId, fileId });
       } catch (error) {

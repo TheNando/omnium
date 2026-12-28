@@ -7,6 +7,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import {
   AddPhotoTile,
   PHOTO_HINT,
+  PHOTO_PRIVACY,
   PHOTO_TILE,
   RemovePhotoButton,
   filesProblem,
@@ -117,7 +118,7 @@ export function ListingPhotosEditor({ listingId, images, onBusyChange }: Props) 
         </p>
       ) : null}
       <p id={`${id}-hint`} class={`${hintClass} mt-2 mb-0`}>
-        {PHOTO_HINT} Photo changes save right away.
+        {PHOTO_HINT} {PHOTO_PRIVACY} Photo changes save right away.
       </p>
 
       {removing ? (

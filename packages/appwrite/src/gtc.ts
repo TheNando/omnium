@@ -52,6 +52,9 @@ import {
   type BggAccount,
 } from "@omnium/schemas";
 import { appwrite } from "./client.ts";
+import { stripPhotoMetadata } from "./photoMetadata.ts";
+
+export { PhotoMetadataError } from "./photoMetadata.ts";
 
 const databaseId = GTC_DATABASE_ID;
 type Parser<T> = { parse: (value: unknown) => T };
@@ -171,12 +174,17 @@ function safeJson(text: string): unknown {
   }
 }
 
-/** Uploads one image file. The caller then attaches it with `addListingImage`. */
+/**
+ * Uploads one photo without its location and other hidden metadata, or throws a
+ * `PhotoMetadataError` and uploads nothing. Listing photos are public, so every upload has to go
+ * through here. The caller then attaches the file with `addListingImage`.
+ */
 export async function uploadListingImage(file: File, userId: string): Promise<string> {
+  const cleaned = await stripPhotoMetadata(file);
   const created = await appwrite().storage.createFile({
     bucketId: GTC_BUCKETS.listingImages,
     fileId: ID.unique(),
-    file,
+    file: cleaned,
     permissions: [Permission.read(Role.user(userId)), Permission.delete(Role.user(userId))],
   });
   return created.$id;

@@ -424,6 +424,13 @@ describe("picking photos", () => {
     expect(addTile()).toBeTruthy();
   });
 
+  test("says what happens to photos", async () => {
+    await fill();
+    expect(describedBy(addTile()!)).toContain(
+      "Photos are public, so anyone can see them on your listing. We remove location and other hidden details before upload.",
+    );
+  });
+
   test("explains files it can't take, and keeps the ones already there", () => {
     renderPage();
     pickPhotos("1.png", "2.png");

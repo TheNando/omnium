@@ -335,6 +335,26 @@ describe("the checklist", () => {
     expect(calls("createListing")).toHaveLength(0);
   });
 
+  test("scrolls the error clear of the bar, then keeps the field in view", async () => {
+    await showList();
+    const scrolled: string[] = [];
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+      this: Element,
+    ) {
+      scrolled.push(this.id);
+    });
+    // Pressing it again counts too, even with nothing changed.
+    for (let press = 0; press < 2; press += 1) {
+      scrolled.length = 0;
+      submit();
+      const field = condition("Acquire");
+      const errorId = field.getAttribute("aria-describedby")!;
+      expect(scrolled).toEqual([errorId, field.id]);
+      expect(document.getElementById(errorId)!.style.scrollMarginBottom).not.toBe("");
+    }
+    scroll.mockRestore();
+  });
+
   test("filling something in selects the game", async () => {
     await showList();
     fireEvent.click(screen.getByLabelText("Select all"));

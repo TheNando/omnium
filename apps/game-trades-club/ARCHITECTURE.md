@@ -131,6 +131,7 @@ sequenceDiagram
   FN->>DB: refresh filterOptions
   FN-->>App: listingId
   loop each image (max 3)
+    App->>App: remove metadata (GPS, EXIF, XMP), keep orientation
     App->>ST: upload to listing-images
     App->>FN: addListingImage {listingId, fileId}
     FN->>ST: check caller owns file + mime type
